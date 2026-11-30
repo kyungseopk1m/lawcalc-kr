@@ -78,7 +78,14 @@ function UpdateDialogBody(props: BodyProps): ReactNode {
         />
       );
     case "error":
-      return <ErrorBody state={state} onRetry={props.onRetry} onDismiss={props.onDismiss} />;
+      return (
+        <ErrorBody
+          state={state}
+          onRetry={props.onRetry}
+          onDismiss={props.onDismiss}
+          hasUnsavedLcalcChanges={props.hasUnsavedLcalcChanges}
+        />
+      );
   }
 }
 
@@ -119,6 +126,7 @@ function AvailableBody({
   state,
   onConfirm,
   onDismiss,
+  hasUnsavedLcalcChanges,
 }: BodyProps & { state: Extract<UpdaterState, { status: "available" }> }): ReactNode {
   return (
     <>
@@ -143,11 +151,13 @@ function AvailableBody({
           {state.notes}
         </pre>
       ) : null}
+      {hasUnsavedLcalcChanges ? <UnsavedInstallNotice /> : null}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onDismiss}>
           나중에
         </Button>
         <Button
+          disabled={hasUnsavedLcalcChanges}
           onClick={() => {
             void onConfirm();
           }}
@@ -237,15 +247,29 @@ function ReadyBody({
   );
 }
 
+// Windows 설치기는 설치 단계에서 앱을 바로 종료한다(창 닫기 확인을 거치지 않음).
+// 그래서 재시작뿐 아니라 설치를 시작하는 버튼도 미저장 변경이 있으면 막는다.
+function UnsavedInstallNotice(): ReactNode {
+  return (
+    <Notice tone="warn" className="mt-3">
+      저장하지 않은 .lcalc 변경사항이 있습니다. 설치 중 앱이 종료될 수 있으니 먼저 저장해 주세요.
+    </Notice>
+  );
+}
+
 function ErrorBody({
   state,
   onRetry,
   onDismiss,
+  hasUnsavedLcalcChanges,
 }: {
   state: Extract<UpdaterState, { status: "error" }>;
   onRetry: () => Promise<void>;
   onDismiss: () => void;
+  hasUnsavedLcalcChanges: boolean;
 }): ReactNode {
+  // 다운로드 오류의 "다시 시도"는 설치까지 이어진다.
+  const blocksInstall = state.previous !== "checking" && hasUnsavedLcalcChanges;
   return (
     <>
       <h2 id="update-dialog-title" className="text-lg font-semibold text-red-600 dark:text-red-400">
@@ -259,11 +283,13 @@ function ErrorBody({
       <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap rounded bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300">
         {state.message}
       </pre>
+      {blocksInstall ? <UnsavedInstallNotice /> : null}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onDismiss}>
           닫기
         </Button>
         <Button
+          disabled={blocksInstall}
           onClick={() => {
             void onRetry();
           }}

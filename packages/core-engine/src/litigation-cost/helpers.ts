@@ -159,6 +159,27 @@ export function decimalToFraction(x: number): { num: bigint; den: bigint } {
     : { num, den: 10n ** BigInt(denExp) };
 }
 
+function discountFraction(
+  discount: LawyerFeeDiscount,
+  baseFeeWon: number,
+  koreaLegalAidAgreedFeeWon?: number,
+): { num: bigint; den: bigint } {
+  const m = lawyerFeeDiscountMultiplier(discount, baseFeeWon, koreaLegalAidAgreedFeeWon);
+  if (
+    discount.kind === "koreaLegalAid" &&
+    koreaLegalAidAgreedFeeWon !== undefined &&
+    Number.isFinite(koreaLegalAidAgreedFeeWon) &&
+    koreaLegalAidAgreedFeeWon >= 0 &&
+    baseFeeWon > 0 &&
+    m < 1.0
+  ) {
+    const a = decimalToFraction(koreaLegalAidAgreedFeeWon);
+    const b = decimalToFraction(baseFeeWon);
+    return { num: a.num * b.den, den: a.den * b.num };
+  }
+  return decimalToFraction(m);
+}
+
 /**
  * LawyerFeeDiscount 누적 (compound) 적용.
  *
@@ -174,25 +195,33 @@ export function applyLawyerFeeDiscounts(
   discounts: ReadonlyArray<LawyerFeeDiscount>,
   koreaLegalAidAgreedFeeWon?: number,
 ): ApplyLawyerFeeDiscountsResult {
-  let multiplier = 1.0;
+  // 배율을 처음부터 정확한 유리수로 곱한다. 부동소수로 곱한 뒤 환원하면 0.7 × 0.1 이
+  // 0.06999… 가 되어 1원 모자란다. 공단 약정액은 agreed/base 비율 그대로 쓴다.
+  let num = 1n;
+  let den = 1n;
   for (const d of discounts) {
-    multiplier *= lawyerFeeDiscountMultiplier(d, baseFeeWon, koreaLegalAidAgreedFeeWon);
+    const f = discountFraction(d, baseFeeWon, koreaLegalAidAgreedFeeWon);
+    num *= f.num;
+    den *= f.den;
   }
-  const rawMultiplier = multiplier;
+  const rawMultiplier = Number(num) / Number(den);
+  let multiplier = rawMultiplier;
   let clamped = false;
-  if (multiplier < LAWYER_FEE_MULTIPLIER_MIN) {
+  if (num < 0n) {
+    num = 0n;
+    den = 1n;
     multiplier = LAWYER_FEE_MULTIPLIER_MIN;
     clamped = true;
-  } else if (multiplier > LAWYER_FEE_MULTIPLIER_MAX) {
+  } else if (num * 2n > den * 3n) {
+    num = 3n;
+    den = 2n;
     multiplier = LAWYER_FEE_MULTIPLIER_MAX;
     clamped = true;
   }
-  // 원 단위 절사 (인지대와 동일 정책). 부동소수 곱셈 오차나 배율 양자화가 ±1원 오차를 내지
-  // 않도록, base·multiplier 의 십진 표현을 정확한 유리수로 환원해 BigInt 정수 산술로 floor 한다.
+  // 원 단위 절사 (인지대와 동일 정책). base 도 십진 유리수로 환원해 BigInt 정수 산술로 floor 한다.
   // 예: 2,800,000 × 0.3 = 정확히 840,000 / × 0.3571426785714286 = 999,999.5000… → 999,999.
   const b = decimalToFraction(baseFeeWon);
-  const m = decimalToFraction(multiplier);
-  const amountWon = Number((b.num * m.num) / (b.den * m.den));
+  const amountWon = Number((b.num * num) / (b.den * den));
 
   return {
     amountWon,

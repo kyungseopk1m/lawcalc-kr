@@ -432,3 +432,30 @@ describe("litigation-cost / validateKoreaLegalAidDiscountScope", () => {
     );
   });
 });
+
+describe("litigation-cost / applyLawyerFeeDiscounts 정확한 배율 곱", () => {
+  it("재량 0.7 × 비율 10% 는 1원도 모자라지 않는다", () => {
+    expect(
+      applyLawyerFeeDiscounts(1_000_000, [
+        { kind: "courtDiscretion", multiplier: 0.7 },
+        { kind: "customPercent", rate: 0.1 },
+      ]).amountWon,
+    ).toBe(70_000);
+  });
+
+  it("공단 약정액은 기준액과 나누어떨어지지 않아도 약정액 그대로", () => {
+    expect(
+      applyLawyerFeeDiscounts(3_066_666, [{ kind: "koreaLegalAid" }], 1_000_000).amountWon,
+    ).toBe(1_000_000);
+  });
+
+  it("공단 약정 × 재량 0.7 은 약정액 × 0.7 을 절사", () => {
+    expect(
+      applyLawyerFeeDiscounts(
+        3_066_666,
+        [{ kind: "koreaLegalAid" }, { kind: "courtDiscretion", multiplier: 0.7 }],
+        1_000_000,
+      ).amountWon,
+    ).toBe(700_000);
+  });
+});

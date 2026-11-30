@@ -100,6 +100,7 @@ import { ServiceEffectCalculator } from "./views/ServiceEffectCalculator";
 import { CivilFilingGuide, CriminalFilingGuide } from "./views/FilingGuideView";
 import { CourtJurisdictionView } from "./views/CourtJurisdictionView";
 import { PostalCodeView } from "./views/PostalCodeView";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 
 const defaultOptions: CalcOptions = {
   mode: "period",
@@ -875,7 +876,9 @@ export function App() {
         id="tabpanel-inheritance"
         aria-labelledby="tab-inheritance"
       >
-        <InheritanceCalculator active={activeTab === "inheritance"} />
+        <ErrorBoundary label="상속">
+          <InheritanceCalculator active={activeTab === "inheritance"} />
+        </ErrorBoundary>
       </div>
       <div
         className={activeTab === "litigationCost" ? "contents" : "hidden"}
@@ -883,7 +886,9 @@ export function App() {
         id="tabpanel-litigationCost"
         aria-labelledby="tab-litigationCost"
       >
-        <LitigationCostCalculator active={activeTab === "litigationCost"} />
+        <ErrorBoundary label="소송비용">
+          <LitigationCostCalculator active={activeTab === "litigationCost"} />
+        </ErrorBoundary>
       </div>
       <div
         className={activeTab === "appropriation" ? "contents" : "hidden"}
@@ -891,7 +896,9 @@ export function App() {
         id="tabpanel-appropriation"
         aria-labelledby="tab-appropriation"
       >
-        <AppropriationCalculator active={activeTab === "appropriation"} />
+        <ErrorBoundary label="변제충당">
+          <AppropriationCalculator active={activeTab === "appropriation"} />
+        </ErrorBoundary>
       </div>
       <div
         className={activeTab === "compensation" ? "contents" : "hidden"}
@@ -899,7 +906,9 @@ export function App() {
         id="tabpanel-compensation"
         aria-labelledby="tab-compensation"
       >
-        <CompensationCalculator active={activeTab === "compensation"} />
+        <ErrorBoundary label="손해배상">
+          <CompensationCalculator active={activeTab === "compensation"} />
+        </ErrorBoundary>
       </div>
       <div
         className={activeTab === "period" ? "contents" : "hidden"}
@@ -907,7 +916,9 @@ export function App() {
         id="tabpanel-period"
         aria-labelledby="tab-period"
       >
-        <PeriodCalculator active={activeTab === "period"} />
+        <ErrorBoundary label="기간 계산">
+          <PeriodCalculator active={activeTab === "period"} />
+        </ErrorBoundary>
       </div>
       <div
         className={activeTab === "deadline" ? "contents" : "hidden"}
@@ -915,7 +926,9 @@ export function App() {
         id="tabpanel-deadline"
         aria-labelledby="tab-deadline"
       >
-        <DeadlineCalculator active={activeTab === "deadline"} />
+        <ErrorBoundary label="불변기한">
+          <DeadlineCalculator active={activeTab === "deadline"} />
+        </ErrorBoundary>
       </div>
       <div
         className={activeTab === "tools" ? "contents" : "hidden"}
@@ -948,7 +961,9 @@ export function App() {
               id={`toolpanel-${tool.id}`}
               aria-labelledby={`tool-${tool.id}`}
             >
-              <tool.View active={on} />
+              <ErrorBoundary label={tool.label}>
+                <tool.View active={on} />
+              </ErrorBoundary>
             </div>
           );
         })}

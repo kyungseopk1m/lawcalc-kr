@@ -483,6 +483,20 @@ describe("validateLcalcEnvelope", () => {
     ).toThrow("payload.input.decedent");
   });
 
+  it("rejects interest dates that are not real calendar dates", () => {
+    // 문자열이기만 하면 받던 시절에는 재계산 실패 후 저장된 결과를 그대로 그리다 흰 화면이 됐다.
+    for (const [field, bad] of [
+      ["startDate", "x"],
+      ["endDate", "2026-02-30"],
+    ] as const) {
+      const file = JSON.parse(JSON.stringify(sampleV3)) as LcalcFile & {
+        payload: { input: Record<string, unknown> };
+      };
+      file.payload.input[field] = bad;
+      expect(() => parseLoadedLcalcInput(file)).toThrow(field);
+    }
+  });
+
   it("round-trips a v3 interest file through JSON and parser without changing the result", () => {
     const back = JSON.parse(JSON.stringify(sampleV3)) as LcalcFile;
     validateLcalcEnvelope(back);

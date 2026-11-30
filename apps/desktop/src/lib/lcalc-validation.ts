@@ -211,6 +211,14 @@ function requireString(value: unknown, field: string) {
   return value;
 }
 
+function requireIsoDate(value: unknown, field: string) {
+  const date = requireString(value, field);
+  if (!isValidIsoDate(date)) {
+    throw new Error(`.lcalc 파일의 ${field} 필드는 YYYY-MM-DD 형식의 실제 날짜여야 합니다.`);
+  }
+  return date;
+}
+
 /**
  * 열거값 검증. 엔진의 화이트리스트 상수를 그대로 받아 쓴다.
  *
@@ -758,7 +766,7 @@ function parseLitigationCostInput(value: unknown): LitigationCostInput {
     ...(lawyerRecord.filingDate === undefined
       ? {}
       : {
-          filingDate: requireString(lawyerRecord.filingDate, "payload.input.lawyerFee.filingDate"),
+          filingDate: requireIsoDate(lawyerRecord.filingDate, "payload.input.lawyerFee.filingDate"),
         }),
   };
   if (appliedDomains(lawyerFee.caseType).includes("lawyerFee")) {
@@ -1034,12 +1042,7 @@ function parseExtraHolidays(value: unknown, field: string): ExtraHolidayInput[] 
   }
   return value.map((item, index) => {
     const record = requireRecord(item, `${field}[${index}]`);
-    const date = requireString(record.date, `${field}[${index}].date`);
-    if (!isValidIsoDate(date)) {
-      throw new Error(
-        `.lcalc 파일의 ${field}[${index}].date 필드는 YYYY-MM-DD 형식의 실제 날짜여야 합니다.`,
-      );
-    }
+    const date = requireIsoDate(record.date, `${field}[${index}].date`);
     const nameKo = requireString(record.nameKo, `${field}[${index}].nameKo`);
     if (nameKo.length > MAX_CASE_TEXT_LENGTH) {
       throw new Error(`.lcalc 파일의 ${field}[${index}].nameKo 필드가 너무 깁니다.`);
@@ -1400,8 +1403,8 @@ function parseSegments(value: unknown): RateSegment[] | undefined {
     }
 
     return {
-      from: requireString(segment.from, `segments[${index}].from`),
-      to: requireString(segment.to, `segments[${index}].to`),
+      from: requireIsoDate(segment.from, `segments[${index}].from`),
+      to: requireIsoDate(segment.to, `segments[${index}].to`),
       rate: requirePositiveNumber(segment.rate, `segments[${index}].rate`),
     };
   });
@@ -1424,8 +1427,8 @@ export function parseLoadedLcalcInput(file: LcalcFile): ParsedLcalcInput {
   const segments = parseSegments(value.segments);
   const baseInput = {
     principal: requirePositiveNumber(value.principal, "principal"),
-    startDate: requireString(value.startDate, "startDate"),
-    endDate: requireString(value.endDate, "endDate"),
+    startDate: requireIsoDate(value.startDate, "startDate"),
+    endDate: requireIsoDate(value.endDate, "endDate"),
     ...(segments === undefined ? {} : { segments }),
     options,
     ...(typeof value.note === "string" ? { note: value.note } : {}),
