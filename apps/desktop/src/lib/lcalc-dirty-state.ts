@@ -9,7 +9,9 @@ export type LcalcDocumentKey =
   // 손해배상 사망 view. 부상 view 와 함께 마운트돼 있으므로 미저장 추적을 따로 둔다.
   | "compensation-death"
   | "period"
-  | "deadline";
+  | "deadline"
+  // 사건 파일에 들어가는 사건명. 계산을 안 바꾸고 이름만 바꿔도 저장할 내용이 달라진다.
+  | "case-title";
 
 type Listener = () => void;
 
@@ -43,6 +45,11 @@ export function setLcalcDocumentDirty(key: LcalcDocumentKey, dirty: boolean): vo
   }
   dirtyByDocument.set(key, dirty);
   emit();
+}
+
+/** 렌더 밖(비동기 흐름)에서 지금 시점의 미저장 여부를 읽는다. */
+export function hasUnsavedLcalcChangesNow(): boolean {
+  return getSnapshot();
 }
 
 export function useHasUnsavedLcalcChanges(): boolean {

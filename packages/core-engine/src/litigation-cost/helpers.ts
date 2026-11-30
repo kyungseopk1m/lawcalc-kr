@@ -159,6 +159,12 @@ export function decimalToFraction(x: number): { num: bigint; den: bigint } {
     : { num, den: 10n ** BigInt(denExp) };
 }
 
+/** 분자·분모가 각각 Number 범위를 넘어도 NaN 이 되지 않게 몫을 18자리 고정소수로 한 번에 바꾼다. */
+function fractionToNumber(num: bigint, den: bigint): number {
+  const SCALE = 10n ** 18n;
+  return Number((num * SCALE) / den) / 1e18;
+}
+
 function discountFraction(
   discount: LawyerFeeDiscount,
   baseFeeWon: number,
@@ -204,7 +210,7 @@ export function applyLawyerFeeDiscounts(
     num *= f.num;
     den *= f.den;
   }
-  const rawMultiplier = Number(num) / Number(den);
+  const rawMultiplier = fractionToNumber(num, den);
   let multiplier = rawMultiplier;
   let clamped = false;
   if (num < 0n) {

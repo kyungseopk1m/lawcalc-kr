@@ -18,7 +18,7 @@ import { Notice } from "./ui/notice";
  * - `error`: 한국어 메시지 + "다시 시도" / "닫기".
  */
 export function UpdateDialog({ api }: { api: UpdaterApi }): ReactNode {
-  const { state, confirmInstall, dismiss, relaunch, retry } = api;
+  const { state, installExitsApp, confirmInstall, dismiss, relaunch, retry } = api;
   const hasUnsavedLcalcChanges = useHasUnsavedLcalcChanges();
   if (state.status === "idle") return null;
   return (
@@ -43,6 +43,7 @@ export function UpdateDialog({ api }: { api: UpdaterApi }): ReactNode {
           onRelaunch={relaunch}
           onRetry={retry}
           hasUnsavedLcalcChanges={hasUnsavedLcalcChanges}
+          installExitsApp={installExitsApp}
         />
       </div>
     </div>
@@ -56,6 +57,7 @@ interface BodyProps {
   onRelaunch: () => Promise<void>;
   onRetry: () => Promise<void>;
   hasUnsavedLcalcChanges: boolean;
+  installExitsApp: boolean;
 }
 
 function UpdateDialogBody(props: BodyProps): ReactNode {
@@ -67,6 +69,8 @@ function UpdateDialogBody(props: BodyProps): ReactNode {
       return <UpToDateBody onDismiss={props.onDismiss} />;
     case "available":
       return <AvailableBody {...props} state={state} />;
+    case "downloaded":
+      return <DownloadedBody {...props} />;
     case "downloading":
       return <DownloadingBody state={state} />;
     case "ready":
@@ -83,7 +87,7 @@ function UpdateDialogBody(props: BodyProps): ReactNode {
           state={state}
           onRetry={props.onRetry}
           onDismiss={props.onDismiss}
-          hasUnsavedLcalcChanges={props.hasUnsavedLcalcChanges}
+          blocksInstall={props.installExitsApp && props.hasUnsavedLcalcChanges}
         />
       );
   }
@@ -127,7 +131,9 @@ function AvailableBody({
   onConfirm,
   onDismiss,
   hasUnsavedLcalcChanges,
+  installExitsApp,
 }: BodyProps & { state: Extract<UpdaterState, { status: "available" }> }): ReactNode {
+  const blocksInstall = installExitsApp && hasUnsavedLcalcChanges;
   return (
     <>
       <div className="flex items-start justify-between gap-2">
@@ -151,13 +157,13 @@ function AvailableBody({
           {state.notes}
         </pre>
       ) : null}
-      {hasUnsavedLcalcChanges ? <UnsavedInstallNotice /> : null}
+      {blocksInstall ? <UnsavedInstallNotice /> : null}
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="ghost" onClick={onDismiss}>
           나중에
         </Button>
         <Button
-          disabled={hasUnsavedLcalcChanges}
+          disabled={blocksInstall}
           onClick={() => {
             void onConfirm();
           }}
@@ -247,8 +253,35 @@ function ReadyBody({
   );
 }
 
+function DownloadedBody({ onConfirm, onDismiss, hasUnsavedLcalcChanges }: BodyProps): ReactNode {
+  return (
+    <>
+      <h2 id="update-dialog-title" className="text-lg font-semibold">
+        업데이트를 받았습니다
+      </h2>
+      <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">
+        설치하면 앱이 종료된 뒤 새 버전으로 다시 열립니다.
+      </p>
+      {hasUnsavedLcalcChanges ? <UnsavedInstallNotice /> : null}
+      <div className="mt-4 flex justify-end gap-2">
+        <Button variant="ghost" onClick={onDismiss}>
+          나중에
+        </Button>
+        <Button
+          disabled={hasUnsavedLcalcChanges}
+          onClick={() => {
+            void onConfirm();
+          }}
+        >
+          지금 설치
+        </Button>
+      </div>
+    </>
+  );
+}
+
 // Windows 설치기는 설치 단계에서 앱을 바로 종료한다(창 닫기 확인을 거치지 않음).
-// 그래서 재시작뿐 아니라 설치를 시작하는 버튼도 미저장 변경이 있으면 막는다.
+// 그래서 Windows 에서는 재시작뿐 아니라 설치를 시작하는 버튼도 미저장 변경이 있으면 막는다.
 function UnsavedInstallNotice(): ReactNode {
   return (
     <Notice tone="warn" className="mt-3">
@@ -261,15 +294,15 @@ function ErrorBody({
   state,
   onRetry,
   onDismiss,
-  hasUnsavedLcalcChanges,
+  blocksInstall: installBlocked,
 }: {
   state: Extract<UpdaterState, { status: "error" }>;
   onRetry: () => Promise<void>;
   onDismiss: () => void;
-  hasUnsavedLcalcChanges: boolean;
+  blocksInstall: boolean;
 }): ReactNode {
   // 다운로드 오류의 "다시 시도"는 설치까지 이어진다.
-  const blocksInstall = state.previous !== "checking" && hasUnsavedLcalcChanges;
+  const blocksInstall = state.previous !== "checking" && installBlocked;
   return (
     <>
       <h2 id="update-dialog-title" className="text-lg font-semibold text-red-600 dark:text-red-400">

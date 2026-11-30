@@ -24,6 +24,7 @@ import {
   addDays,
   buildInterestClaimText,
   calculateInterest,
+  isValidIsoDate,
   loadLegalRates,
   rateHistoryFor,
   type CalcOptions,
@@ -233,8 +234,9 @@ function validateInput(input: InterestInput, preset: LegalRatePresetOption, cust
   return {
     preset: presetError,
     principal: input.principal > 0 ? "" : "원금은 0보다 큰 정수여야 합니다.",
-    dateRange:
-      input.startDate.length > 0 && input.endDate.length > 0 && input.endDate >= input.startDate
+    dateRange: !(isValidIsoDate(input.startDate) && isValidIsoDate(input.endDate))
+      ? "시작일과 종료일을 올바른 날짜로 입력해 주세요."
+      : input.endDate >= input.startDate
         ? ""
         : "종료일은 시작일과 같거나 이후여야 합니다.",
     customRate: preset === "custom" && customRate <= 0 ? "직접 입력 이율은 0보다 커야 합니다." : "",
@@ -249,6 +251,11 @@ function validateSegments(startDate: string, endDate: string, segments: RateSegm
 
   if (segments.some((segment) => !segment.from || !segment.to || segment.rate <= 0)) {
     return "이율 구간의 시작일, 종료일, 연이율을 모두 입력해 주세요.";
+  }
+
+  // 아래 addDays 는 잘못된 날짜(예: 0099-01-02)에서 예외를 던져 화면 전체가 멈춘다.
+  if (segments.some((segment) => !isValidIsoDate(segment.from) || !isValidIsoDate(segment.to))) {
+    return "이율 구간의 날짜를 올바른 날짜로 입력해 주세요.";
   }
 
   const sorted = [...segments].sort((left, right) => left.from.localeCompare(right.from));
@@ -517,6 +524,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabId>("interest");
   const [activeTool, setActiveTool] = useState<ToolId>("serviceEffect");
   const [caseTitle, setCaseTitle] = useState("");
+  const markCaseTitleClean = useLcalcDirtyTracker("case-title", caseTitle);
   const [caseToast, setCaseToast] = useState<ToastState | null>(null);
   const interestPristineSnapshotRef = useRef(dirtySnapshot);
 
@@ -721,6 +729,7 @@ export function App() {
         return "저장을 취소했습니다.";
       }
       markCaseCalculationsSaved(included);
+      markCaseTitleClean();
       const labels = included.map((key) => CASE_CALCULATION_LABELS[key]).join(", ");
       return [`사건 파일을 저장했습니다 (${labels}): ${path}`, ...notices].join(" ");
     });
@@ -752,7 +761,9 @@ export function App() {
       }
 
       const loaded = parseLoadedCaseLcalcInput(migratedFile);
-      setCaseTitle(loaded.caseInfo.title ?? loaded.caseInfo.caseNumber ?? "");
+      const loadedTitle = loaded.caseInfo.title ?? loaded.caseInfo.caseNumber ?? "";
+      setCaseTitle(loadedTitle);
+      markCaseTitleClean(loadedTitle);
       // 완결된 사건 파일 로드 = 워크스페이스 교체. 이 사건에 없는 탭은 초기화해
       // 직전 사건의 잔여 입력이 다음 저장에 섞이는 교차 오염을 막는다.
       const mismatched: LcalcCaseCalculationKey[] = [];

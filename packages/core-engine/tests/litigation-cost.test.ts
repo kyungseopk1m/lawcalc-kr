@@ -459,3 +459,26 @@ describe("litigation-cost / applyLawyerFeeDiscounts 정확한 배율 곱", () =>
     ).toBe(700_000);
   });
 });
+
+describe("litigation-cost / applyLawyerFeeDiscounts 배율 표시값", () => {
+  it("분자·분모가 커져도 배율이 NaN 이 되지 않는다", () => {
+    const r = applyLawyerFeeDiscounts(
+      1_000_000,
+      Array.from({ length: 20 }, () => ({
+        kind: "customPercent" as const,
+        rate: 1.0000000000000002,
+      })),
+    );
+    expect(r.amountWon).toBe(1_000_000);
+    expect(Number.isFinite(r.multiplier)).toBe(true);
+    expect(r.multiplier).toBeCloseTo(1, 12);
+  });
+
+  it("0.7 × 0.1 배율은 0.07 로 표시된다", () => {
+    const r = applyLawyerFeeDiscounts(1_000_000, [
+      { kind: "courtDiscretion", multiplier: 0.7 },
+      { kind: "customPercent", rate: 0.1 },
+    ]);
+    expect(r.multiplier).toBe(0.07);
+  });
+});
