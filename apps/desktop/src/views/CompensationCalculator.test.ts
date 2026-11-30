@@ -165,7 +165,7 @@ describe("computeCompensation integration via builder", () => {
     const result = computeCompensation(input);
     expect(result.finalWon).toBeGreaterThan(0);
     expect(result.disclaimer).toBe(STANDARD_DISCLAIMER);
-    expect(result.dataVersions.laborRates).toBe("labor-rates/v1.1.0");
+    expect(result.dataVersions.laborRates).toBe("labor-rates/v1.2.0");
     expect(result.dataVersions.lifeExpectancy).toBe("life-expectancy/v1.1.0");
     expect(result.dataVersions.hoffman).toBe("hoffman/v1.1.0");
     expect(result.dataVersions.leibniz).toBe("leibniz/v1.0.0");
@@ -190,7 +190,7 @@ describe("formatCompensationForClipboard + buildCompensationLcalcFile", () => {
     const result = computeCompensation(buildCompensationInput(defaultCompensationFormState()));
     const text = formatCompensationForClipboard(result);
     expect(text).toContain("LawCalc Korea 자동차 사고 부상 손해배상 계산 결과");
-    expect(text).toContain("laborRates=labor-rates/v1.1.0");
+    expect(text).toContain("laborRates=labor-rates/v1.2.0");
     expect(text).toContain("lifeExpectancy=life-expectancy/v1.1.0");
     expect(text).toContain("hoffman=hoffman/v1.1.0");
     expect(text).toContain("leibniz=leibniz/v1.0.0");
@@ -336,7 +336,7 @@ describe("computeCompensationDeath integration via death builder", () => {
     expect(result.finalWon).toBeGreaterThan(0);
     expect(result.funeralExpenseWon).toBe(5_000_000);
     expect(result.disclaimer).toBe(STANDARD_DISCLAIMER);
-    expect(result.dataVersions.laborRates).toBe("labor-rates/v1.1.0");
+    expect(result.dataVersions.laborRates).toBe("labor-rates/v1.2.0");
   });
 
   it("상속인 입력 시 분배 합계 = finalWon (round-trip 보장)", () => {
@@ -461,6 +461,9 @@ describe("산재 (compensation@3) — 산×부상 / 산×사망", () => {
       disabilityBenefitWonText: "50000000",
       // 골든 픽스처는 절사하지 않는 경로다.
       courtTruncation: false,
+      // 픽스처는 사고일 단가 하나로 손계산했다. 기준일을 오늘로 두면 새 반기 공표마다 금액이 바뀐다.
+      calculationDate: "2026-01-01",
+      laborRateEffectiveRule: "published",
     });
     const input = buildCompensationInput(state);
     expect(input.accidentType).toBe("industrial");
@@ -518,6 +521,9 @@ describe("산재 (compensation@3) — 산×부상 / 산×사망", () => {
       livingCostDeductionRatioText: "0.3333333333333333",
       faultRatioText: "0.1",
       survivorBenefitWonText: "100000000",
+      // 픽스처는 사고일 단가 하나로 손계산했다. 기준일을 오늘로 두면 새 반기 공표마다 금액이 바뀐다.
+      calculationDate: "2026-01-01",
+      laborRateEffectiveRule: "published",
       includeHeirs: true,
       decedent: { name: "", deceasedAt: "2026-01-01" },
       spouse: { alive: true, name: "배우자" },
@@ -1523,7 +1529,7 @@ describe("R2-a 이전 버전 파일 (@1~@4) 은 @5 로 열려 금액이 그대�
       kind: "compensation",
       envelopeFeatures: [feature],
       dataVersions: {
-        laborRates: "labor-rates/v1.1.0",
+        laborRates: "labor-rates/v1.2.0",
         lifeExpectancy: "life-expectancy/v1.1.0",
         hoffman: "hoffman/v1.0.0",
         leibniz: "leibniz/v1.0.0",

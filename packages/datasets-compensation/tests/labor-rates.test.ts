@@ -30,25 +30,30 @@ const BASE_DATASET: LaborRatesDataset = {
 };
 
 describe("labor-rates dataset (loader + version tag)", () => {
-  it("loads the default dataset with version 1.1.0 and 1991~2026 반기 슬라이스", () => {
+  it("loads the default dataset with version 1.2.0 and 1991~2026 반기 슬라이스", () => {
     const ds = loadLaborRatesTable();
-    expect(ds.version).toBe("1.1.0");
+    expect(ds.version).toBe("1.2.0");
     // 종전에는 2026년 상반기 한 장뿐이었다.
-    expect(ds.slices).toHaveLength(70);
+    expect(ds.slices).toHaveLength(71);
     expect(ds.slices[0]!.effectiveFrom).toBe("1991-01-01");
     expect(ds.sourceUrl).toContain("cak.or.kr");
   });
 
-  it("emits labor-rates/v1.1.0 version tag", () => {
-    expect(laborRatesDatasetVersionTag(loadLaborRatesTable())).toBe("labor-rates/v1.1.0");
+  it("emits labor-rates/v1.2.0 version tag", () => {
+    expect(laborRatesDatasetVersionTag(loadLaborRatesTable())).toBe("labor-rates/v1.2.0");
   });
 
-  it("default dataset bundles the 2026-01-01 대한건설협회 slice with the canonical 보통인부 단가", () => {
+  it("default dataset bundles the 2026-09-01 대한건설협회 slice with the canonical 보통인부 단가", () => {
     const ds = loadLaborRatesTable();
-    const earliest = ds.slices[ds.slices.length - 1]!;
-    expect(earliest.effectiveFrom).toBe("2026-01-01");
-    expect(earliest.rates["보통인부"]).toBe(172068);
-    expect(earliest.rates["특별인부"]).toBe(226122);
+    const latest = ds.slices[ds.slices.length - 1]!;
+    expect(latest.effectiveFrom).toBe("2026-09-01");
+    // 2026년 하반기 적용 보고서 Ⅲ절 2026.9.1 공표 열.
+    expect(latest.rates["보통인부"]).toBe(172698);
+    expect(latest.rates["특별인부"]).toBe(228717);
+    // 직전 반기는 그대로다.
+    const previous = ds.slices[ds.slices.length - 2]!;
+    expect(previous.effectiveFrom).toBe("2026-01-01");
+    expect(previous.rates["보통인부"]).toBe(172068);
   });
 });
 

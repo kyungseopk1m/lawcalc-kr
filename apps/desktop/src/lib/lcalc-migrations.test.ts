@@ -1066,7 +1066,7 @@ describe("v3 compensation envelope", () => {
     expect(loaded.input.lostIncome.occupation).toBe("보통인부");
     expect(loaded.note).toBe("compensation note");
     expect(loaded.result?.finalWon).toBeGreaterThan(0);
-    expect(loaded.result?.dataVersions.laborRates).toBe("labor-rates/v1.1.0");
+    expect(loaded.result?.dataVersions.laborRates).toBe("labor-rates/v1.2.0");
   });
 
   it("rejects a compensation envelope missing a required dataVersion", () => {
