@@ -1204,7 +1204,7 @@ describe("compensation @4 → @5 정규화", () => {
       envelopeFeatures: features,
       dataVersions: {
         laborRates: "labor-rates/v1.1.0",
-        lifeExpectancy: "life-expectancy/v1.1.0",
+        lifeExpectancy: "life-expectancy/v1.2.0",
         hoffman: "hoffman/v1.0.0",
         leibniz: "leibniz/v1.0.0",
       },

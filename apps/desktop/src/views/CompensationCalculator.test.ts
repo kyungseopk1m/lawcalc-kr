@@ -166,7 +166,7 @@ describe("computeCompensation integration via builder", () => {
     expect(result.finalWon).toBeGreaterThan(0);
     expect(result.disclaimer).toBe(STANDARD_DISCLAIMER);
     expect(result.dataVersions.laborRates).toBe("labor-rates/v1.2.0");
-    expect(result.dataVersions.lifeExpectancy).toBe("life-expectancy/v1.1.0");
+    expect(result.dataVersions.lifeExpectancy).toBe("life-expectancy/v1.2.0");
     expect(result.dataVersions.hoffman).toBe("hoffman/v1.1.0");
     expect(result.dataVersions.leibniz).toBe("leibniz/v1.0.0");
   });
@@ -191,7 +191,7 @@ describe("formatCompensationForClipboard + buildCompensationLcalcFile", () => {
     const text = formatCompensationForClipboard(result);
     expect(text).toContain("LawCalc Korea 자동차 사고 부상 손해배상 계산 결과");
     expect(text).toContain("laborRates=labor-rates/v1.2.0");
-    expect(text).toContain("lifeExpectancy=life-expectancy/v1.1.0");
+    expect(text).toContain("lifeExpectancy=life-expectancy/v1.2.0");
     expect(text).toContain("hoffman=hoffman/v1.1.0");
     expect(text).toContain("leibniz=leibniz/v1.0.0");
     expect(text.trim().endsWith(STANDARD_DISCLAIMER)).toBe(true);
@@ -1530,7 +1530,7 @@ describe("R2-a 이전 버전 파일 (@1~@4) 은 @5 로 열려 금액이 그대�
       envelopeFeatures: [feature],
       dataVersions: {
         laborRates: "labor-rates/v1.2.0",
-        lifeExpectancy: "life-expectancy/v1.1.0",
+        lifeExpectancy: "life-expectancy/v1.2.0",
         hoffman: "hoffman/v1.0.0",
         leibniz: "leibniz/v1.0.0",
       },

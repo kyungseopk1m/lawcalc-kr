@@ -5,779 +5,779 @@
 import type { LifeExpectancyDataset } from "./life-expectancy";
 
 export const DEFAULT_LIFE_EXPECTANCY_DATASET: LifeExpectancyDataset = {
-  "version": "1.1.0",
-  "updatedAt": "2026-08-27",
-  "source": "통계청 KOSIS 생명표 (1991~2023년 사망률 기준)",
-  "sourceUrl": "https://www.korea.kr/briefing/policyBriefingView.do?newsId=156664008",
-  "verification": "수록 값이 통계청 생명표와 같은지 보도자료 「2023년 생명표 작성 결과」 본문의 기준값 10개(남녀 × 0·40·60·65·80세)로 대조했습니다. 2023년표가 10개 전부 일치하고, 대조군인 2022년표는 10개 전부 어긋납니다(0세 남 79.86 대 80.6). 사망률 기준연도 키도 통계청과 같습니다.",
+  "version": "1.2.0",
+  "updatedAt": "2026-12-06",
+  "source": "통계청 KOSIS 생명표 (1991~2024년 사망률 기준)",
+  "sourceUrl": "https://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B42",
+  "verification": "2024년표는 KOSIS OpenAPI 로 완전생명표(DT_1B42, 2025-12-01 갱신)의 기대여명(남자·여자)을 받아 소수 다섯째 자리 값을 둘째 자리로 반올림(사사오입)했습니다. 같은 응답의 2022년표를 같은 방법으로 반올림하면 기존 수록값 202개(남녀 × 0~100세)와 전부 일치해, 1991~2022년 수록값과 자리수·반올림이 같음을 확인했습니다. 2023년표는 보도자료 「2023년 생명표 작성 결과」 본문의 기준값 10개(남녀 × 0·40·60·65·80세)와 전부 일치하며, 소수 첫째 자리 값입니다.",
   "license": "KOSIS 자유 사용·재사용·재배포·상업적 활용 허용 (출처표시 + 왜곡 금지). 출처: 통계청 KOSIS 생명표 (https://kosis.kr/statHtml/statHtml.do?orgId=101&tblId=DT_1B42).",
-  "snapshotDate": "2024-12-04",
-  "publicationYear": 2024,
-  "mortalityBaseYear": 2023,
-  "snapshotMethod": "통계청 생명표를 사망률 기준연도별로 0~100세 1세 단위 전체를 담습니다. 수록 범위는 1991~2023년 사망률 기준 33개년입니다. 현행 표(tables)는 최신 연도이며 years[0] 과 같은 값입니다. 값은 원자료의 소수 두 자리를 그대로 옮겼고 반올림을 다시 하지 않았습니다. 101세 이상은 원자료에 없어 조회 시 undefined 를 반환하며, 보간은 여전히 하지 않습니다.",
+  "snapshotDate": "2025-12-01",
+  "publicationYear": 2025,
+  "mortalityBaseYear": 2024,
+  "snapshotMethod": "통계청 생명표를 사망률 기준연도별로 0~100세 1세 단위 전체를 담습니다. 수록 범위는 1991~2024년 사망률 기준 34개년입니다. 현행 표(tables)는 최신 연도이며 years[0] 과 같은 값입니다. 값은 소수 두 자리이며 2023년표만 소수 한 자리입니다(verification 참고). 100세 값은 원자료의 100세 이상 값입니다. 101세 이상은 조회 시 undefined 를 반환하며, 보간은 하지 않습니다.",
   "tables": {
     "male": [
       {
         "age": 0,
-        "remainingYears": 80.6
+        "remainingYears": 80.81
       },
       {
         "age": 1,
-        "remainingYears": 79.8
+        "remainingYears": 80.02
       },
       {
         "age": 2,
-        "remainingYears": 78.8
+        "remainingYears": 79.04
       },
       {
         "age": 3,
-        "remainingYears": 77.8
+        "remainingYears": 78.05
       },
       {
         "age": 4,
-        "remainingYears": 76.8
+        "remainingYears": 77.06
       },
       {
         "age": 5,
-        "remainingYears": 75.8
+        "remainingYears": 76.07
       },
       {
         "age": 6,
-        "remainingYears": 74.8
+        "remainingYears": 75.08
       },
       {
         "age": 7,
-        "remainingYears": 73.8
+        "remainingYears": 74.08
       },
       {
         "age": 8,
-        "remainingYears": 72.9
+        "remainingYears": 73.09
       },
       {
         "age": 9,
-        "remainingYears": 71.9
+        "remainingYears": 72.09
       },
       {
         "age": 10,
-        "remainingYears": 70.9
+        "remainingYears": 71.1
       },
       {
         "age": 11,
-        "remainingYears": 69.9
+        "remainingYears": 70.1
       },
       {
         "age": 12,
-        "remainingYears": 68.9
+        "remainingYears": 69.11
       },
       {
         "age": 13,
-        "remainingYears": 67.9
+        "remainingYears": 68.12
       },
       {
         "age": 14,
-        "remainingYears": 66.9
+        "remainingYears": 67.13
       },
       {
         "age": 15,
-        "remainingYears": 65.9
+        "remainingYears": 66.14
       },
       {
         "age": 16,
-        "remainingYears": 64.9
+        "remainingYears": 65.15
       },
       {
         "age": 17,
-        "remainingYears": 63.9
+        "remainingYears": 64.16
       },
       {
         "age": 18,
-        "remainingYears": 62.9
+        "remainingYears": 63.18
       },
       {
         "age": 19,
-        "remainingYears": 62
+        "remainingYears": 62.2
       },
       {
         "age": 20,
-        "remainingYears": 61
+        "remainingYears": 61.22
       },
       {
         "age": 21,
-        "remainingYears": 60
+        "remainingYears": 60.24
       },
       {
         "age": 22,
-        "remainingYears": 59
+        "remainingYears": 59.26
       },
       {
         "age": 23,
-        "remainingYears": 58.1
+        "remainingYears": 58.28
       },
       {
         "age": 24,
-        "remainingYears": 57.1
+        "remainingYears": 57.3
       },
       {
         "age": 25,
-        "remainingYears": 56.1
+        "remainingYears": 56.33
       },
       {
         "age": 26,
-        "remainingYears": 55.1
+        "remainingYears": 55.36
       },
       {
         "age": 27,
-        "remainingYears": 54.2
+        "remainingYears": 54.39
       },
       {
         "age": 28,
-        "remainingYears": 53.2
+        "remainingYears": 53.42
       },
       {
         "age": 29,
-        "remainingYears": 52.2
+        "remainingYears": 52.45
       },
       {
         "age": 30,
-        "remainingYears": 51.3
+        "remainingYears": 51.49
       },
       {
         "age": 31,
-        "remainingYears": 50.3
+        "remainingYears": 50.52
       },
       {
         "age": 32,
-        "remainingYears": 49.3
+        "remainingYears": 49.56
       },
       {
         "age": 33,
-        "remainingYears": 48.4
+        "remainingYears": 48.59
       },
       {
         "age": 34,
-        "remainingYears": 47.4
+        "remainingYears": 47.63
       },
       {
         "age": 35,
-        "remainingYears": 46.4
+        "remainingYears": 46.67
       },
       {
         "age": 36,
-        "remainingYears": 45.5
+        "remainingYears": 45.71
       },
       {
         "age": 37,
-        "remainingYears": 44.5
+        "remainingYears": 44.75
       },
       {
         "age": 38,
-        "remainingYears": 43.6
+        "remainingYears": 43.79
       },
       {
         "age": 39,
-        "remainingYears": 42.6
+        "remainingYears": 42.84
       },
       {
         "age": 40,
-        "remainingYears": 41.6
+        "remainingYears": 41.88
       },
       {
         "age": 41,
-        "remainingYears": 40.7
+        "remainingYears": 40.94
       },
       {
         "age": 42,
-        "remainingYears": 39.7
+        "remainingYears": 39.99
       },
       {
         "age": 43,
-        "remainingYears": 38.8
+        "remainingYears": 39.05
       },
       {
         "age": 44,
-        "remainingYears": 37.9
+        "remainingYears": 38.11
       },
       {
         "age": 45,
-        "remainingYears": 36.9
+        "remainingYears": 37.17
       },
       {
         "age": 46,
-        "remainingYears": 36
+        "remainingYears": 36.23
       },
       {
         "age": 47,
-        "remainingYears": 35
+        "remainingYears": 35.3
       },
       {
         "age": 48,
-        "remainingYears": 34.1
+        "remainingYears": 34.38
       },
       {
         "age": 49,
-        "remainingYears": 33.2
+        "remainingYears": 33.46
       },
       {
         "age": 50,
-        "remainingYears": 32.3
+        "remainingYears": 32.55
       },
       {
         "age": 51,
-        "remainingYears": 31.4
+        "remainingYears": 31.64
       },
       {
         "age": 52,
-        "remainingYears": 30.4
+        "remainingYears": 30.73
       },
       {
         "age": 53,
-        "remainingYears": 29.5
+        "remainingYears": 29.83
       },
       {
         "age": 54,
-        "remainingYears": 28.7
+        "remainingYears": 28.94
       },
       {
         "age": 55,
-        "remainingYears": 27.8
+        "remainingYears": 28.06
       },
       {
         "age": 56,
-        "remainingYears": 26.9
+        "remainingYears": 27.18
       },
       {
         "age": 57,
-        "remainingYears": 26
+        "remainingYears": 26.31
       },
       {
         "age": 58,
-        "remainingYears": 25.1
+        "remainingYears": 25.44
       },
       {
         "age": 59,
-        "remainingYears": 24.3
+        "remainingYears": 24.58
       },
       {
         "age": 60,
-        "remainingYears": 23.4
+        "remainingYears": 23.72
       },
       {
         "age": 61,
-        "remainingYears": 22.6
+        "remainingYears": 22.87
       },
       {
         "age": 62,
-        "remainingYears": 21.7
+        "remainingYears": 22.03
       },
       {
         "age": 63,
-        "remainingYears": 20.9
+        "remainingYears": 21.19
       },
       {
         "age": 64,
-        "remainingYears": 20
+        "remainingYears": 20.37
       },
       {
         "age": 65,
-        "remainingYears": 19.2
+        "remainingYears": 19.54
       },
       {
         "age": 66,
-        "remainingYears": 18.4
+        "remainingYears": 18.72
       },
       {
         "age": 67,
-        "remainingYears": 17.6
+        "remainingYears": 17.91
       },
       {
         "age": 68,
-        "remainingYears": 16.8
+        "remainingYears": 17.11
       },
       {
         "age": 69,
-        "remainingYears": 16
+        "remainingYears": 16.31
       },
       {
         "age": 70,
-        "remainingYears": 15.2
+        "remainingYears": 15.53
       },
       {
         "age": 71,
-        "remainingYears": 14.5
+        "remainingYears": 14.76
       },
       {
         "age": 72,
-        "remainingYears": 13.7
+        "remainingYears": 14.01
       },
       {
         "age": 73,
-        "remainingYears": 13
+        "remainingYears": 13.27
       },
       {
         "age": 74,
-        "remainingYears": 12.3
+        "remainingYears": 12.55
       },
       {
         "age": 75,
-        "remainingYears": 11.6
+        "remainingYears": 11.84
       },
       {
         "age": 76,
-        "remainingYears": 10.9
+        "remainingYears": 11.15
       },
       {
         "age": 77,
-        "remainingYears": 10.2
+        "remainingYears": 10.46
       },
       {
         "age": 78,
-        "remainingYears": 9.5
+        "remainingYears": 9.8
       },
       {
         "age": 79,
-        "remainingYears": 8.9
+        "remainingYears": 9.15
       },
       {
         "age": 80,
-        "remainingYears": 8.3
+        "remainingYears": 8.52
       },
       {
         "age": 81,
-        "remainingYears": 7.7
+        "remainingYears": 7.94
       },
       {
         "age": 82,
-        "remainingYears": 7.1
+        "remainingYears": 7.38
       },
       {
         "age": 83,
-        "remainingYears": 6.6
+        "remainingYears": 6.86
       },
       {
         "age": 84,
-        "remainingYears": 6.2
+        "remainingYears": 6.36
       },
       {
         "age": 85,
-        "remainingYears": 5.7
+        "remainingYears": 5.9
       },
       {
         "age": 86,
-        "remainingYears": 5.3
+        "remainingYears": 5.46
       },
       {
         "age": 87,
-        "remainingYears": 4.9
+        "remainingYears": 5.05
       },
       {
         "age": 88,
-        "remainingYears": 4.5
+        "remainingYears": 4.67
       },
       {
         "age": 89,
-        "remainingYears": 4.2
+        "remainingYears": 4.32
       },
       {
         "age": 90,
-        "remainingYears": 3.9
+        "remainingYears": 3.99
       },
       {
         "age": 91,
-        "remainingYears": 3.6
+        "remainingYears": 3.69
       },
       {
         "age": 92,
-        "remainingYears": 3.3
+        "remainingYears": 3.42
       },
       {
         "age": 93,
-        "remainingYears": 3.1
+        "remainingYears": 3.16
       },
       {
         "age": 94,
-        "remainingYears": 2.8
+        "remainingYears": 2.92
       },
       {
         "age": 95,
-        "remainingYears": 2.6
+        "remainingYears": 2.71
       },
       {
         "age": 96,
-        "remainingYears": 2.4
+        "remainingYears": 2.51
       },
       {
         "age": 97,
-        "remainingYears": 2.3
+        "remainingYears": 2.33
       },
       {
         "age": 98,
-        "remainingYears": 2.1
+        "remainingYears": 2.17
       },
       {
         "age": 99,
-        "remainingYears": 2
+        "remainingYears": 2.02
       },
       {
         "age": 100,
-        "remainingYears": 1.8
+        "remainingYears": 1.89
       }
     ],
     "female": [
       {
         "age": 0,
-        "remainingYears": 86.4
+        "remainingYears": 86.58
       },
       {
         "age": 1,
-        "remainingYears": 85.6
+        "remainingYears": 85.76
       },
       {
         "age": 2,
-        "remainingYears": 84.6
+        "remainingYears": 84.78
       },
       {
         "age": 3,
-        "remainingYears": 83.6
+        "remainingYears": 83.8
       },
       {
         "age": 4,
-        "remainingYears": 82.6
+        "remainingYears": 82.81
       },
       {
         "age": 5,
-        "remainingYears": 81.6
+        "remainingYears": 81.81
       },
       {
         "age": 6,
-        "remainingYears": 80.7
+        "remainingYears": 80.82
       },
       {
         "age": 7,
-        "remainingYears": 79.7
+        "remainingYears": 79.82
       },
       {
         "age": 8,
-        "remainingYears": 78.7
+        "remainingYears": 78.83
       },
       {
         "age": 9,
-        "remainingYears": 77.7
+        "remainingYears": 77.84
       },
       {
         "age": 10,
-        "remainingYears": 76.7
+        "remainingYears": 76.84
       },
       {
         "age": 11,
-        "remainingYears": 75.7
+        "remainingYears": 75.84
       },
       {
         "age": 12,
-        "remainingYears": 74.7
+        "remainingYears": 74.85
       },
       {
         "age": 13,
-        "remainingYears": 73.7
+        "remainingYears": 73.85
       },
       {
         "age": 14,
-        "remainingYears": 72.7
+        "remainingYears": 72.86
       },
       {
         "age": 15,
-        "remainingYears": 71.7
+        "remainingYears": 71.87
       },
       {
         "age": 16,
-        "remainingYears": 70.7
+        "remainingYears": 70.88
       },
       {
         "age": 17,
-        "remainingYears": 69.7
+        "remainingYears": 69.9
       },
       {
         "age": 18,
-        "remainingYears": 68.8
+        "remainingYears": 68.91
       },
       {
         "age": 19,
-        "remainingYears": 67.8
+        "remainingYears": 67.93
       },
       {
         "age": 20,
-        "remainingYears": 66.8
+        "remainingYears": 66.95
       },
       {
         "age": 21,
-        "remainingYears": 65.8
+        "remainingYears": 65.96
       },
       {
         "age": 22,
-        "remainingYears": 64.8
+        "remainingYears": 64.98
       },
       {
         "age": 23,
-        "remainingYears": 63.8
+        "remainingYears": 64
       },
       {
         "age": 24,
-        "remainingYears": 62.9
+        "remainingYears": 63.02
       },
       {
         "age": 25,
-        "remainingYears": 61.9
+        "remainingYears": 62.04
       },
       {
         "age": 26,
-        "remainingYears": 60.9
+        "remainingYears": 61.06
       },
       {
         "age": 27,
-        "remainingYears": 59.9
+        "remainingYears": 60.08
       },
       {
         "age": 28,
-        "remainingYears": 58.9
+        "remainingYears": 59.1
       },
       {
         "age": 29,
-        "remainingYears": 58
+        "remainingYears": 58.12
       },
       {
         "age": 30,
-        "remainingYears": 57
+        "remainingYears": 57.15
       },
       {
         "age": 31,
-        "remainingYears": 56
+        "remainingYears": 56.17
       },
       {
         "age": 32,
-        "remainingYears": 55
+        "remainingYears": 55.19
       },
       {
         "age": 33,
-        "remainingYears": 54
+        "remainingYears": 54.22
       },
       {
         "age": 34,
-        "remainingYears": 53.1
+        "remainingYears": 53.24
       },
       {
         "age": 35,
-        "remainingYears": 52.1
+        "remainingYears": 52.26
       },
       {
         "age": 36,
-        "remainingYears": 51.1
+        "remainingYears": 51.29
       },
       {
         "age": 37,
-        "remainingYears": 50.1
+        "remainingYears": 50.31
       },
       {
         "age": 38,
-        "remainingYears": 49.2
+        "remainingYears": 49.34
       },
       {
         "age": 39,
-        "remainingYears": 48.2
+        "remainingYears": 48.37
       },
       {
         "age": 40,
-        "remainingYears": 47.2
+        "remainingYears": 47.41
       },
       {
         "age": 41,
-        "remainingYears": 46.3
+        "remainingYears": 46.44
       },
       {
         "age": 42,
-        "remainingYears": 45.3
+        "remainingYears": 45.48
       },
       {
         "age": 43,
-        "remainingYears": 44.3
+        "remainingYears": 44.52
       },
       {
         "age": 44,
-        "remainingYears": 43.4
+        "remainingYears": 43.56
       },
       {
         "age": 45,
-        "remainingYears": 42.4
+        "remainingYears": 42.6
       },
       {
         "age": 46,
-        "remainingYears": 41.5
+        "remainingYears": 41.64
       },
       {
         "age": 47,
-        "remainingYears": 40.5
+        "remainingYears": 40.68
       },
       {
         "age": 48,
-        "remainingYears": 39.5
+        "remainingYears": 39.73
       },
       {
         "age": 49,
-        "remainingYears": 38.6
+        "remainingYears": 38.77
       },
       {
         "age": 50,
-        "remainingYears": 37.6
+        "remainingYears": 37.82
       },
       {
         "age": 51,
-        "remainingYears": 36.7
+        "remainingYears": 36.87
       },
       {
         "age": 52,
-        "remainingYears": 35.7
+        "remainingYears": 35.93
       },
       {
         "age": 53,
-        "remainingYears": 34.8
+        "remainingYears": 34.98
       },
       {
         "age": 54,
-        "remainingYears": 33.8
+        "remainingYears": 34.04
       },
       {
         "age": 55,
-        "remainingYears": 32.9
+        "remainingYears": 33.09
       },
       {
         "age": 56,
-        "remainingYears": 32
+        "remainingYears": 32.15
       },
       {
         "age": 57,
-        "remainingYears": 31
+        "remainingYears": 31.21
       },
       {
         "age": 58,
-        "remainingYears": 30.1
+        "remainingYears": 30.27
       },
       {
         "age": 59,
-        "remainingYears": 29.1
+        "remainingYears": 29.33
       },
       {
         "age": 60,
-        "remainingYears": 28.2
+        "remainingYears": 28.39
       },
       {
         "age": 61,
-        "remainingYears": 27.3
+        "remainingYears": 27.46
       },
       {
         "age": 62,
-        "remainingYears": 26.3
+        "remainingYears": 26.52
       },
       {
         "age": 63,
-        "remainingYears": 25.4
+        "remainingYears": 25.59
       },
       {
         "age": 64,
-        "remainingYears": 24.5
+        "remainingYears": 24.67
       },
       {
         "age": 65,
-        "remainingYears": 23.6
+        "remainingYears": 23.75
       },
       {
         "age": 66,
-        "remainingYears": 22.6
+        "remainingYears": 22.83
       },
       {
         "age": 67,
-        "remainingYears": 21.7
+        "remainingYears": 21.92
       },
       {
         "age": 68,
-        "remainingYears": 20.8
+        "remainingYears": 21.01
       },
       {
         "age": 69,
-        "remainingYears": 19.9
+        "remainingYears": 20.11
       },
       {
         "age": 70,
-        "remainingYears": 19
+        "remainingYears": 19.21
       },
       {
         "age": 71,
-        "remainingYears": 18.1
+        "remainingYears": 18.32
       },
       {
         "age": 72,
-        "remainingYears": 17.3
+        "remainingYears": 17.44
       },
       {
         "age": 73,
-        "remainingYears": 16.4
+        "remainingYears": 16.58
       },
       {
         "age": 74,
-        "remainingYears": 15.5
+        "remainingYears": 15.72
       },
       {
         "age": 75,
-        "remainingYears": 14.7
+        "remainingYears": 14.87
       },
       {
         "age": 76,
-        "remainingYears": 13.9
+        "remainingYears": 14.04
       },
       {
         "age": 77,
-        "remainingYears": 13
+        "remainingYears": 13.22
       },
       {
         "age": 78,
-        "remainingYears": 12.3
+        "remainingYears": 12.42
       },
       {
         "age": 79,
-        "remainingYears": 11.5
+        "remainingYears": 11.64
       },
       {
         "age": 80,
-        "remainingYears": 10.7
+        "remainingYears": 10.89
       },
       {
         "age": 81,
-        "remainingYears": 10
+        "remainingYears": 10.16
       },
       {
         "age": 82,
-        "remainingYears": 9.3
+        "remainingYears": 9.46
       },
       {
         "age": 83,
-        "remainingYears": 8.7
+        "remainingYears": 8.8
       },
       {
         "age": 84,
-        "remainingYears": 8.1
+        "remainingYears": 8.16
       },
       {
         "age": 85,
-        "remainingYears": 7.5
+        "remainingYears": 7.56
       },
       {
         "age": 86,
-        "remainingYears": 6.9
+        "remainingYears": 7
       },
       {
         "age": 87,
-        "remainingYears": 6.4
+        "remainingYears": 6.46
       },
       {
         "age": 88,
-        "remainingYears": 5.9
+        "remainingYears": 5.97
       },
       {
         "age": 89,
@@ -785,11 +785,11 @@ export const DEFAULT_LIFE_EXPECTANCY_DATASET: LifeExpectancyDataset = {
       },
       {
         "age": 90,
-        "remainingYears": 5
+        "remainingYears": 5.07
       },
       {
         "age": 91,
-        "remainingYears": 4.7
+        "remainingYears": 4.67
       },
       {
         "age": 92,
@@ -797,31 +797,31 @@ export const DEFAULT_LIFE_EXPECTANCY_DATASET: LifeExpectancyDataset = {
       },
       {
         "age": 93,
-        "remainingYears": 4
+        "remainingYears": 3.96
       },
       {
         "age": 94,
-        "remainingYears": 3.7
+        "remainingYears": 3.65
       },
       {
         "age": 95,
-        "remainingYears": 3.4
+        "remainingYears": 3.37
       },
       {
         "age": 96,
-        "remainingYears": 3.1
+        "remainingYears": 3.11
       },
       {
         "age": 97,
-        "remainingYears": 2.9
+        "remainingYears": 2.88
       },
       {
         "age": 98,
-        "remainingYears": 2.7
+        "remainingYears": 2.66
       },
       {
         "age": 99,
-        "remainingYears": 2.5
+        "remainingYears": 2.47
       },
       {
         "age": 100,
@@ -830,6 +830,216 @@ export const DEFAULT_LIFE_EXPECTANCY_DATASET: LifeExpectancyDataset = {
     ]
   },
   "years": [
+    {
+      "mortalityBaseYear": 2024,
+      "ageFrom": 0,
+      "male": [
+        80.81,
+        80.02,
+        79.04,
+        78.05,
+        77.06,
+        76.07,
+        75.08,
+        74.08,
+        73.09,
+        72.09,
+        71.1,
+        70.1,
+        69.11,
+        68.12,
+        67.13,
+        66.14,
+        65.15,
+        64.16,
+        63.18,
+        62.2,
+        61.22,
+        60.24,
+        59.26,
+        58.28,
+        57.3,
+        56.33,
+        55.36,
+        54.39,
+        53.42,
+        52.45,
+        51.49,
+        50.52,
+        49.56,
+        48.59,
+        47.63,
+        46.67,
+        45.71,
+        44.75,
+        43.79,
+        42.84,
+        41.88,
+        40.94,
+        39.99,
+        39.05,
+        38.11,
+        37.17,
+        36.23,
+        35.3,
+        34.38,
+        33.46,
+        32.55,
+        31.64,
+        30.73,
+        29.83,
+        28.94,
+        28.06,
+        27.18,
+        26.31,
+        25.44,
+        24.58,
+        23.72,
+        22.87,
+        22.03,
+        21.19,
+        20.37,
+        19.54,
+        18.72,
+        17.91,
+        17.11,
+        16.31,
+        15.53,
+        14.76,
+        14.01,
+        13.27,
+        12.55,
+        11.84,
+        11.15,
+        10.46,
+        9.8,
+        9.15,
+        8.52,
+        7.94,
+        7.38,
+        6.86,
+        6.36,
+        5.9,
+        5.46,
+        5.05,
+        4.67,
+        4.32,
+        3.99,
+        3.69,
+        3.42,
+        3.16,
+        2.92,
+        2.71,
+        2.51,
+        2.33,
+        2.17,
+        2.02,
+        1.89
+      ],
+      "female": [
+        86.58,
+        85.76,
+        84.78,
+        83.8,
+        82.81,
+        81.81,
+        80.82,
+        79.82,
+        78.83,
+        77.84,
+        76.84,
+        75.84,
+        74.85,
+        73.85,
+        72.86,
+        71.87,
+        70.88,
+        69.9,
+        68.91,
+        67.93,
+        66.95,
+        65.96,
+        64.98,
+        64,
+        63.02,
+        62.04,
+        61.06,
+        60.08,
+        59.1,
+        58.12,
+        57.15,
+        56.17,
+        55.19,
+        54.22,
+        53.24,
+        52.26,
+        51.29,
+        50.31,
+        49.34,
+        48.37,
+        47.41,
+        46.44,
+        45.48,
+        44.52,
+        43.56,
+        42.6,
+        41.64,
+        40.68,
+        39.73,
+        38.77,
+        37.82,
+        36.87,
+        35.93,
+        34.98,
+        34.04,
+        33.09,
+        32.15,
+        31.21,
+        30.27,
+        29.33,
+        28.39,
+        27.46,
+        26.52,
+        25.59,
+        24.67,
+        23.75,
+        22.83,
+        21.92,
+        21.01,
+        20.11,
+        19.21,
+        18.32,
+        17.44,
+        16.58,
+        15.72,
+        14.87,
+        14.04,
+        13.22,
+        12.42,
+        11.64,
+        10.89,
+        10.16,
+        9.46,
+        8.8,
+        8.16,
+        7.56,
+        7,
+        6.46,
+        5.97,
+        5.5,
+        5.07,
+        4.67,
+        4.3,
+        3.96,
+        3.65,
+        3.37,
+        3.11,
+        2.88,
+        2.66,
+        2.47,
+        2.3
+      ]
+    },
     {
       "mortalityBaseYear": 2023,
       "ageFrom": 0,

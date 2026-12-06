@@ -48,7 +48,7 @@ function envelope(input: Record<string, unknown>, feature: string): unknown {
     envelopeFeatures: [feature],
     dataVersions: {
       laborRates: "labor-rates/v1.1.0",
-      lifeExpectancy: "life-expectancy/v1.1.0",
+      lifeExpectancy: "life-expectancy/v1.2.0",
       hoffman: "hoffman/v1.0.0",
       leibniz: "leibniz/v1.0.0",
     },

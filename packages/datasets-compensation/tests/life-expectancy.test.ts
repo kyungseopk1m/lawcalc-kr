@@ -47,34 +47,35 @@ const BASE_DATASET: LifeExpectancyDataset = {
 };
 
 describe("life-expectancy dataset (loader + version tag)", () => {
-  it("loads the default dataset with version 1.1.0 and the 2023 mortality base year", () => {
+  it("loads the default dataset with version 1.2.0 and the 2024 mortality base year", () => {
     const ds = loadLifeExpectancyTable();
-    expect(ds.version).toBe("1.1.0");
-    expect(ds.publicationYear).toBe(2024);
-    expect(ds.mortalityBaseYear).toBe(2023);
+    expect(ds.version).toBe("1.2.0");
+    expect(ds.publicationYear).toBe(2025);
+    expect(ds.mortalityBaseYear).toBe(2024);
     // 종전에는 보도자료 기준값 5개만 있었다. 이제 0~100세가 1세 단위로 다 찬다.
     expect(ds.tables.male).toHaveLength(101);
     expect(ds.tables.female).toHaveLength(101);
   });
 
-  it("emits life-expectancy/v1.1.0 version tag", () => {
+  it("emits life-expectancy/v1.2.0 version tag", () => {
     expect(lifeExpectancyDatasetVersionTag(loadLifeExpectancyTable())).toBe(
-      "life-expectancy/v1.1.0",
+      "life-expectancy/v1.2.0",
     );
   });
 
-  it("bundles the canonical 통계청 보도자료 anchors per sex", () => {
+  it("현행 표는 2024년표 (KOSIS DT_1B42 값을 소수 둘째 자리로 반올림)", () => {
     const ds = loadLifeExpectancyTable();
-    expect(getLifeExpectancyAt(ds, "male", 0)).toBe(80.6);
-    expect(getLifeExpectancyAt(ds, "female", 0)).toBe(86.4);
-    expect(getLifeExpectancyAt(ds, "male", 40)).toBe(41.6);
-    expect(getLifeExpectancyAt(ds, "female", 40)).toBe(47.2);
-    expect(getLifeExpectancyAt(ds, "male", 60)).toBe(23.4);
-    expect(getLifeExpectancyAt(ds, "female", 60)).toBe(28.2);
-    expect(getLifeExpectancyAt(ds, "male", 65)).toBe(19.2);
-    expect(getLifeExpectancyAt(ds, "female", 65)).toBe(23.6);
-    expect(getLifeExpectancyAt(ds, "male", 80)).toBe(8.3);
-    expect(getLifeExpectancyAt(ds, "female", 80)).toBe(10.7);
+    // KOSIS 원값 예: 남 0세 80.80831, 여 0세 86.57869, 여 65세 23.74812
+    expect(getLifeExpectancyAt(ds, "male", 0)).toBe(80.81);
+    expect(getLifeExpectancyAt(ds, "female", 0)).toBe(86.58);
+    expect(getLifeExpectancyAt(ds, "male", 40)).toBe(41.88);
+    expect(getLifeExpectancyAt(ds, "female", 40)).toBe(47.41);
+    expect(getLifeExpectancyAt(ds, "male", 60)).toBe(23.72);
+    expect(getLifeExpectancyAt(ds, "female", 60)).toBe(28.39);
+    expect(getLifeExpectancyAt(ds, "male", 65)).toBe(19.54);
+    expect(getLifeExpectancyAt(ds, "female", 65)).toBe(23.75);
+    expect(getLifeExpectancyAt(ds, "male", 80)).toBe(8.52);
+    expect(getLifeExpectancyAt(ds, "female", 80)).toBe(10.89);
   });
 
   it("0~100세 전 구간이 값을 돌려주고 101세부터 undefined", () => {
@@ -186,10 +187,10 @@ describe("life-expectancy dataset (getLifeExpectancyAt)", () => {
 });
 
 describe("life-expectancy dataset (연도별 표)", () => {
-  it("1991~2023 사망률 기준연도 33개년을 최신 우선으로 담는다", () => {
+  it("1991~2024 사망률 기준연도 34개년을 최신 우선으로 담는다", () => {
     const years = listLifeExpectancyYears(loadLifeExpectancyTable());
-    expect(years).toHaveLength(33);
-    expect(years[0]).toBe(2023);
+    expect(years).toHaveLength(34);
+    expect(years[0]).toBe(2024);
     expect(years.at(-1)).toBe(1991);
     expect(years).toEqual([...years].sort((a, b) => b - a));
   });
@@ -237,7 +238,7 @@ describe("life-expectancy dataset (연도별 표)", () => {
   it("수록되지 않은 연도·나이는 undefined (보간하지 않는다)", () => {
     const ds = loadLifeExpectancyTable();
     expect(getLifeExpectancyAtYear(ds, "male", 40, 1990)).toBeUndefined();
-    expect(getLifeExpectancyAtYear(ds, "male", 40, 2024)).toBeUndefined();
+    expect(getLifeExpectancyAtYear(ds, "male", 40, 2025)).toBeUndefined();
     expect(getLifeExpectancyAtYear(ds, "male", 101, 2023)).toBeUndefined();
     expect(() => getLifeExpectancyAtYear(ds, "male", 121, 2023)).toThrow(RangeError);
   });

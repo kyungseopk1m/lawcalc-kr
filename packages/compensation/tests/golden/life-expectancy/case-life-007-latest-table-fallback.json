@@ -1,9 +1,9 @@
 {
   "schemaVersion": "1",
   "id": "case-life-007-latest-table-fallback",
-  "title": "기대여명: 2025년 표 없음, 수록된 최신 2023년 표 + 경고",
+  "title": "기대여명: 2025년 표 없음, 수록된 최신 2024년 표 + 경고",
   "source": "manual-derivation",
-  "notes": "r2b2-golden-derivation-b7-2026-10-04.md G7. 합성. 여 44세 2023년 표 43.4, 43.4 x 365 = 15,841일.",
+  "notes": "r2b2-golden-derivation-b7-2026-10-04.md G7. 합성. 여 44세 2024년 표 43.56(KOSIS 43.56025), 43.56 x 365 = 15,899.4 → 15,899일. 2026-12-06 생명표 2024년 추가로 최신 표가 2023 → 2024 (종전 43.4, 2068-07-23).",
   "input": {
     "sex": "female",
     "birthDate": "1980-07-15",
@@ -12,10 +12,10 @@
   "expected": {
     "baseDate": "2025-03-10",
     "age": 44,
-    "tableYear": 2023,
-    "remainingYears": 43.4,
-    "normalEndDate": "2068-07-23",
-    "endDate": "2068-07-23",
+    "tableYear": 2024,
+    "remainingYears": 43.56,
+    "normalEndDate": "2068-09-19",
+    "endDate": "2068-09-19",
     "warningCodes": ["lifeTableFallback"],
     "endDateOverridden": false
   },
