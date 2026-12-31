@@ -483,6 +483,14 @@ describe("validateLcalcEnvelope", () => {
     ).toThrow("payload.input.decedent");
   });
 
+  it.each([0.5, Number.MAX_SAFE_INTEGER + 1])(
+    "rejects invalid principal %s before applying a file",
+    (principal) => {
+      const file = migrateLcalcFile({ ...sampleV1, input: { ...sampleV1.input, principal } });
+      expect(() => validateLcalcEnvelope(file)).toThrow(/principal/);
+    },
+  );
+
   it("rejects interest dates that are not real calendar dates", () => {
     // 문자열이기만 하면 받던 시절에는 재계산 실패 후 저장된 결과를 그대로 그리다 흰 화면이 됐다.
     for (const [field, bad] of [

@@ -331,7 +331,7 @@ mod tests {
                 let mut file = archive.by_index(i).unwrap();
                 let mut body = String::new();
                 file.read_to_string(&mut body).unwrap();
-                (file.name().to_string(), body)
+                (file.name().expect("entry name").into_owned(), body)
             })
             .collect()
     }

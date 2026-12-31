@@ -33,6 +33,16 @@ export function useFormShortcuts({
     if (!enabled) return;
     const handler = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        lastEscAt.current = 0;
+        if (
+          (event.ctrlKey || event.metaKey) &&
+          (event.key === "Enter" || event.key.toLowerCase() === "s")
+        ) {
+          event.preventDefault();
+        }
+        return;
+      }
 
       if (event.key === "Escape" && onReset) {
         if (isFormFieldTarget(event.target)) return;
@@ -61,8 +71,20 @@ export function useFormShortcuts({
         onSave();
       }
     };
+    const cancelPendingReset = (event: FocusEvent) => {
+      if (
+        lastEscAt.current &&
+        event.target instanceof Element &&
+        event.target.closest('[aria-modal="true"]')
+      ) {
+        lastEscAt.current = 0;
+        window.dispatchEvent(new Event(RESET_DONE_EVENT));
+      }
+    };
+    window.addEventListener("focusin", cancelPendingReset);
     window.addEventListener("keydown", handler);
     return () => {
+      window.removeEventListener("focusin", cancelPendingReset);
       window.removeEventListener("keydown", handler);
     };
   }, [onSave, onCalculate, onReset, enabled]);

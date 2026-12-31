@@ -18,12 +18,13 @@ import {
 import { Clipboard, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { formatWon, formatWonInput, parseWonText } from "../lib/format-won";
+import { formatWon, formatWonInput, parseWonAmount, parseWonText } from "../lib/format-won";
 import { ipc } from "../lib/ipc";
+import { parseNumberText, readNumber } from "../lib/parse-number";
 import { todayIso } from "../lib/today";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
-import { Input } from "./ui/input";
+import { Input, WonInput } from "./ui/input";
 import { Notice } from "./ui/notice";
 import { Select } from "./ui/select";
 import { HelpText } from "./form/HelpText";
@@ -101,18 +102,21 @@ function newInstance(id: number, level: AppealsLevel): InstanceDraft {
 function source(mode: SourceMode, text: string): CostAssessmentAmountSource {
   if (mode === "auto") return { mode: "auto" };
   const digits = parseWonText(text);
-  return { mode: "manual", amountWon: mode === "none" || digits === "" ? 0 : Number(digits) };
+  return {
+    mode: "manual",
+    amountWon: mode === "none" || digits === "" ? 0 : parseWonAmount(digits),
+  };
 }
 
 function partyInput(d: PartyDraft): CostAssessmentPartyCostsInput {
-  const paid = parseWonText(d.paidText);
+  const paid = d.lawyer ? parseWonText(d.paidText) : "";
   const other = parseWonText(d.otherText);
   return {
     stampDuty: source(d.stampMode, d.stampText),
     deliveryFee: source(d.deliveryMode, d.deliveryText),
     lawyerRetained: d.lawyer,
-    ...(paid === "" ? {} : { paidLawyerFeeWon: Number(paid) }),
-    ...(other === "" ? {} : { otherCostsWon: Number(other) }),
+    ...(paid === "" ? {} : { paidLawyerFeeWon: parseWonAmount(paid) }),
+    ...(other === "" ? {} : { otherCostsWon: parseWonAmount(other) }),
   };
 }
 
@@ -126,22 +130,27 @@ export function buildCostAssessmentInput(state: {
   for (const [i, d] of state.instances.entries()) {
     if (parseWonText(d.caseValueText) === "") return `${i + 1}번째 심급의 소가를 입력하세요.`;
   }
-  const p = parseWonText(state.burdenPlaintiffText);
-  const q = parseWonText(state.burdenDefendantText);
-  if (p === "" || q === "") return "부담 비율을 입력하세요.";
+  const ratio = { integer: true, min: 0, max: Number.MAX_SAFE_INTEGER };
+  const plaintiff = readNumber("원고 부담 비율", parseNumberText(state.burdenPlaintiffText, ratio));
+  const defendant = readNumber("피고 부담 비율", parseNumberText(state.burdenDefendantText, ratio));
+  if (plaintiff === undefined || defendant === undefined) return "부담 비율을 입력하세요.";
   return {
-    instances: state.instances.map((d) => ({
+    instances: state.instances.map((d, i) => ({
       level: d.level,
       caseType: d.caseType,
       filingDate: d.filingDate,
-      caseValue: Number(parseWonText(d.caseValueText)),
-      partyCount: Number(parseWonText(d.partyCountText) || "2"),
+      caseValue: parseWonAmount(d.caseValueText),
+      partyCount:
+        readNumber(
+          `${i + 1}번째 심급 당사자수`,
+          parseNumberText(d.partyCountText, { ...ratio, min: 1, unit: "명" }),
+        ) ?? 2,
       halfReason: d.halfReason,
       ...(d.version === "" ? {} : { ruleVersionOverride: d.version }),
       plaintiff: partyInput(d.plaintiff),
       defendant: partyInput(d.defendant),
     })),
-    burden: { plaintiff: Number(p), defendant: Number(q) },
+    burden: { plaintiff, defendant },
     applicant: state.applicant,
     opponentSubmitted: state.opponentSubmitted,
   };
@@ -205,7 +214,7 @@ function AmountField({
         <option value="manual">직접</option>
         <option value="none">없음</option>
       </Select>
-      <Input
+      <WonInput
         aria-label={label}
         disabled={mode !== "manual"}
         inputMode="numeric"
@@ -258,7 +267,7 @@ function PartyFields({
         />
         변호사 선임
       </label>
-      <Input
+      <WonInput
         aria-label={`${prefix} 지급보수액`}
         disabled={!draft.lawyer}
         inputMode="numeric"
@@ -266,7 +275,7 @@ function PartyFields({
         value={draft.paidText}
         onChange={(e) => set({ paidText: formatWonInput(e.target.value) })}
       />
-      <Input
+      <WonInput
         aria-label={`${prefix} 기타 비용`}
         inputMode="numeric"
         placeholder="기타 실비 (원)"
@@ -292,15 +301,15 @@ export function CostAssessmentPanel() {
     setInstances((list) => list.map((d) => (d.id === id ? { ...d, ...patch } : d)));
 
   const computed = useMemo((): { result: CostAssessmentResult } | { error: string } => {
-    const input = buildCostAssessmentInput({
-      instances,
-      burdenPlaintiffText,
-      burdenDefendantText,
-      applicant,
-      opponentSubmitted,
-    });
-    if (typeof input === "string") return { error: input };
     try {
+      const input = buildCostAssessmentInput({
+        instances,
+        burdenPlaintiffText,
+        burdenDefendantText,
+        applicant,
+        opponentSubmitted,
+      });
+      if (typeof input === "string") return { error: input };
       return { result: computeCostAssessment(input) };
     } catch (e) {
       return { error: e instanceof Error ? e.message : String(e) };
@@ -378,7 +387,7 @@ export function CostAssessmentPanel() {
                 </div>
                 <div className="grid gap-1">
                   {d.level === "firstInstance" ? "소가" : "불복 범위 (인지규칙 제25조)"}
-                  <Input
+                  <WonInput
                     aria-label={`${n} 소가`}
                     inputMode="numeric"
                     value={d.caseValueText}

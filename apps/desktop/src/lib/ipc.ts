@@ -1,4 +1,9 @@
-import { invoke } from "@tauri-apps/api/core";
+import { CASE_CALCULATION_LABELS } from "./case-file";
+import { invoke as invokeNative, type InvokeArgs } from "@tauri-apps/api/core";
+import { migrateLcalcFile } from "./lcalc-migrations";
+import { validateLcalcEnvelope } from "./lcalc-validation";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { hasUnsavedLcalcChangesNow, type LcalcDocumentKey } from "./lcalc-dirty-state";
 
 import type {
   AppropriationInput,
@@ -337,6 +342,60 @@ export type HwpxKind =
 /** 설정한 날짜 표기를 내보내기 view 에 적용한다 (기본 `iso` 는 원본 그대로). */
 const styled = <T>(value: T): T => applyDateStyleDeep(value, readDateStyle());
 
+// Rust Error::serialize는 사용자에게 표시할 메시지를 문자열로 보낸다.
+async function nativeResult<T>(operation: Promise<T>): Promise<T> {
+  try {
+    return await operation;
+  } catch (error) {
+    if (typeof error === "string" && error.trim()) throw new Error(error);
+    throw error;
+  }
+}
+
+function invoke<T>(command: string, args?: InvokeArgs): Promise<T> {
+  return nativeResult(invokeNative<T>(command, args));
+}
+
+export async function confirmLoad(target: LcalcDocumentKey | "case", viaCase = false) {
+  // 사건 열기에서 단일 손해배상 파일을 열면 반대 모드도 초기화한다.
+  const both = viaCase && target === "compensation";
+  const dirty =
+    target === "case"
+      ? hasUnsavedLcalcChangesNow()
+      : both
+        ? hasUnsavedLcalcChangesNow("compensation", "compensation-death")
+        : hasUnsavedLcalcChangesNow(target);
+  if (!dirty) return true;
+  const scope =
+    target === "case"
+      ? "사건명과 모든 계산 탭의 내용"
+      : both
+        ? "손해배상 탭의 부상과 사망 입력값"
+        : target === "compensation-death"
+          ? "손해배상 탭의 사망 입력값"
+          : target === "compensation"
+            ? "손해배상 탭의 부상 입력값"
+            : target === "case-title"
+              ? "사건명"
+              : `${CASE_CALCULATION_LABELS[target]} 탭의 입력값`;
+  try {
+    return await ask(
+      `파일을 열면 ${scope}이 바뀝니다. 저장하지 않은 내용은 사라집니다. 파일을 열까요?`,
+      {
+        title: "LawCalc Korea",
+        kind: "warning",
+        okLabel: "열기",
+        cancelLabel: "취소",
+      },
+    );
+  } catch (cause) {
+    throw new Error(
+      "확인 창을 열지 못해 파일을 불러오지 않았습니다. 현재 입력값은 그대로 남아 있습니다.",
+      { cause },
+    );
+  }
+}
+
 export const ipc = {
   /**
    * Opens a save dialog and writes a PDF report. Resolves to the chosen path,
@@ -402,8 +461,28 @@ export const ipc = {
    * Opens a file picker and reads the selected `.lcalc` document. Resolves to
    * `null` when the user cancels; rejects when `schemaVersion` mismatches.
    */
-  loadLcalc(): Promise<LoadableLcalcFile | null> {
-    return invoke<LoadableLcalcFile | null>("load_lcalc");
+  async loadLcalc(target: LcalcDocumentKey | "auto"): Promise<LoadableLcalcFile | null> {
+    const file = await invoke<LoadableLcalcFile | null>("load_lcalc");
+    // 사건 열기(auto)는 마이그레이션 후 실제 적용 대상에 대해 확인한다.
+    if (!file || target === "auto" || !hasUnsavedLcalcChangesNow(target)) return file;
+
+    // 잘못된 파일에 덮어쓰기 동의를 요구하지 않는다. 종류가 다르면 열 수 있는 위치를 안내한다.
+    const migrated = migrateLcalcFile(file);
+    validateLcalcEnvelope(migrated);
+    const destination =
+      migrated.kind === "compensation" && migrated.payload.input.mode === "death"
+        ? "compensation-death"
+        : migrated.kind;
+    if (destination !== target)
+      throw new Error(
+        destination === "compensation-death"
+          ? '사망 파일은 "사망" 탭에서 열어 주세요.'
+          : destination === "compensation"
+            ? '부상 파일은 "부상" 탭에서 열어 주세요.'
+            : '이 탭의 계산 파일이 아닙니다. 상단의 "사건 열기"로 열어 주세요.',
+      );
+    if (!(await confirmLoad(target))) return null;
+    return file;
   },
   /**
    * 보고 있는 결과를 `.hwpx` (한글 문서)로 저장한다. 내용은 같은 view 의 CSV 와 같다.

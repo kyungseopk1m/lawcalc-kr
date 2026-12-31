@@ -18,7 +18,7 @@ import {
 } from "../lib/parse-number";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
-import { Input } from "./ui/input";
+import { Input, WonInput } from "./ui/input";
 import { Select } from "./ui/select";
 import { HelpText } from "./form/HelpText";
 
@@ -452,7 +452,7 @@ export function OtherDamagesFormCard({ value, onChange, lifeEndDate }: OtherDama
                   value={row.occupation}
                   onChange={(e) => updateAttendantPast(row.uid, { occupation: e.target.value })}
                 />
-                <Input
+                <WonInput
                   inputMode="numeric"
                   placeholder="직접 일당 (원)"
                   value={formatWonInput(row.directDailyWageWonText)}
@@ -468,7 +468,7 @@ export function OtherDamagesFormCard({ value, onChange, lifeEndDate }: OtherDama
                   value={row.totalDaysText}
                   onChange={(e) => updateAttendantPast(row.uid, { totalDaysText: e.target.value })}
                 />
-                <Input
+                <WonInput
                   inputMode="numeric"
                   placeholder="실지출 (원, 선택)"
                   value={formatWonInput(row.actualSpentWonText)}
@@ -540,7 +540,7 @@ export function OtherDamagesFormCard({ value, onChange, lifeEndDate }: OtherDama
                   value={row.occupation}
                   onChange={(e) => updateAttendantFuture(row.uid, { occupation: e.target.value })}
                 />
-                <Input
+                <WonInput
                   inputMode="numeric"
                   placeholder="직접 일당 (원)"
                   value={formatWonInput(row.directDailyWageWonText)}
@@ -649,7 +649,7 @@ export function OtherDamagesFormCard({ value, onChange, lifeEndDate }: OtherDama
                 value={row.label}
                 onChange={(e) => updateTreatmentPast(row.uid, { label: e.target.value })}
               />
-              <Input
+              <WonInput
                 inputMode="numeric"
                 placeholder="비용 (원)"
                 value={formatWonInput(row.costWonText)}
@@ -774,7 +774,7 @@ function TreatmentFutureRowEditor({
           value={row.label}
           onChange={(e) => onPatch({ label: e.target.value })}
         />
-        <Input
+        <WonInput
           inputMode="numeric"
           placeholder="1회 비용 (원)"
           value={formatWonInput(row.costWonText)}

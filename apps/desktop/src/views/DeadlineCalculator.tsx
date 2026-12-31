@@ -7,7 +7,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   STANDARD_DISCLAIMER,
@@ -40,7 +40,11 @@ import {
   type LcalcDeadlineResult,
   type LcalcFile,
 } from "../lib/ipc";
-import { createLcalcDirtySnapshot, useLcalcDirtyTracker } from "../lib/lcalc-dirty-state";
+import {
+  createLcalcDirtySnapshot,
+  useCaseBaseline,
+  useLcalcDirtyTracker,
+} from "../lib/lcalc-dirty-state";
 import { CURRENT_LCALC_SCHEMA_VERSION, migrateLcalcFile } from "../lib/lcalc-migrations";
 import { parseLoadedDeadlineLcalcInput, validateLcalcEnvelope } from "../lib/lcalc-validation";
 import { todayIso } from "../lib/today";
@@ -303,7 +307,10 @@ export function DeadlineCalculator({ active = true }: { active?: boolean }) {
 
   const dirtySnapshot = useMemo(() => buildDeadlineDirtySnapshot(form, note), [form, note]);
   const markDeadlineClean = useLcalcDirtyTracker("deadline", dirtySnapshot);
-  const pristineSnapshotRef = useRef(dirtySnapshot);
+  const { pristine, resetForCase, resetManually } = useCaseBaseline(
+    dirtySnapshot,
+    markDeadlineClean,
+  );
   const resultFingerprint = buildDeadlineDirtySnapshot(form, "");
   const {
     value: result,
@@ -359,7 +366,8 @@ export function DeadlineCalculator({ active = true }: { active?: boolean }) {
     } catch (e) {
       setToast({
         type: "error",
-        message: e instanceof Error ? e.message : "작업 중 알 수 없는 오류가 발생했습니다.",
+        message:
+          e instanceof Error ? e.message : "작업을 마치지 못했습니다. 잠시 후 다시 시도해 주세요.",
       });
     } finally {
       setLoadingAction(null);
@@ -404,12 +412,13 @@ export function DeadlineCalculator({ active = true }: { active?: boolean }) {
 
   useCaseSlot("deadline", {
     collect: () => {
-      if (dirtySnapshot === pristineSnapshotRef.current) {
-        return { status: "pristine" };
+      if (pristine()) {
+        return { status: "pristine", markSaved: markDeadlineClean };
       }
       try {
         return {
           status: "ok",
+          markSaved: markDeadlineClean,
           file: buildDeadlineLcalcFile(input, computeDeadlineOutcome(input), note),
         };
       } catch {
@@ -417,13 +426,12 @@ export function DeadlineCalculator({ active = true }: { active?: boolean }) {
       }
     },
     apply: applyLoadedFile,
-    markSaved: () => markDeadlineClean(),
-    reset: handleReset,
+    reset: () => resetForCase(handleReset),
   });
 
   const handleLoadLcalc = () =>
     runAction("load", async () => {
-      const file = await ipc.loadLcalc();
+      const file = await ipc.loadLcalc("deadline");
       if (!file) return "불러오기를 취소했습니다.";
 
       applyLoadedFile(file);
@@ -435,7 +443,7 @@ export function DeadlineCalculator({ active = true }: { active?: boolean }) {
       void handleSaveLcalc();
     },
     onCalculate: handleCalculate,
-    onReset: handleReset,
+    onReset: () => resetManually(handleReset),
     enabled: active,
   });
 
@@ -542,7 +550,7 @@ export function DeadlineCalculator({ active = true }: { active?: boolean }) {
             <Button onClick={handleCalculate} type="button">
               계산
             </Button>
-            <Button onClick={handleReset} variant="outline" type="button">
+            <Button onClick={() => resetManually(handleReset)} variant="outline" type="button">
               초기화
             </Button>
           </div>

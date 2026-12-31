@@ -31,6 +31,17 @@ describe("소송비용확정 패널", () => {
     expect(screen.getByText(/현행 인지법 구간식/)).toBeTruthy();
   });
 
+  it.each(["1번째 심급 당사자수", "원고 부담 비율", "피고 부담 비율"])(
+    "%s 소수를 금액처럼 절사하지 않는다",
+    (label) => {
+      render(<CostAssessmentPanel />);
+      fireEvent.change(field("1번째 심급 소가"), { target: { value: "30000000" } });
+      fireEvent.change(field(label), { target: { value: "1.5" } });
+      expect(screen.getByRole("status").textContent).toContain(label);
+      expect(screen.getByRole("status").textContent).toContain("정수");
+    },
+  );
+
   it("항소심을 추가하고 지울 수 있다", () => {
     render(<CostAssessmentPanel />);
     fireEvent.click(screen.getByRole("button", { name: /항소심 추가/ }));

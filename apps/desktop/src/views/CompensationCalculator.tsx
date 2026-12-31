@@ -81,7 +81,7 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Notice } from "../components/ui/notice";
 import { Tabs } from "../components/ui/tabs";
-import { Input } from "../components/ui/input";
+import { Input, WonInput } from "../components/ui/input";
 import { Select } from "../components/ui/select";
 import { useFormShortcuts } from "../hooks/use-form-shortcuts";
 import { useResultFingerprint } from "../hooks/use-result-fingerprint";
@@ -143,10 +143,20 @@ import {
   truncationTextOf,
   withCompensationExportWarnings,
 } from "../lib/compensation-warnings";
-import { formatWon, formatWonInput, parseWonAmount, parseWonText } from "../lib/format-won";
+import {
+  formatWon,
+  formatWonInput,
+  parseWonAmount,
+  parseWonText,
+  wonInputError,
+} from "../lib/format-won";
 import { ipc, type LcalcCompensationPayload, type LcalcFile } from "../lib/ipc";
-import { type CaseSlot, useCaseSlot } from "../lib/case-file";
-import { createLcalcDirtySnapshot, useLcalcDirtyTracker } from "../lib/lcalc-dirty-state";
+import { type CaseCollectOutcome, type CaseSlot, useCaseSlot } from "../lib/case-file";
+import {
+  createLcalcDirtySnapshot,
+  useCaseBaseline,
+  useLcalcDirtyTracker,
+} from "../lib/lcalc-dirty-state";
 import { CURRENT_LCALC_SCHEMA_VERSION, migrateLcalcFile } from "../lib/lcalc-migrations";
 import { parseLoadedCompensationLcalcInput, validateLcalcEnvelope } from "../lib/lcalc-validation";
 import {
@@ -1086,6 +1096,7 @@ export function isLegacySurvivorTotal(state: CompensationDeathFormState): boolea
     state.accidentType === "industrial" &&
     state.includeHeirs &&
     state.survivorRecipients.length === 0 &&
+    !wonInputError(state.survivorBenefitWonText) &&
     parseWonAmount(state.survivorBenefitWonText, 0) > 0
   );
 }
@@ -1582,22 +1593,27 @@ export function CompensationCalculator({ active = true }: { active?: boolean }) 
   const deathSlotRef = useRef<CaseSlot | null>(null);
   const slotOf = (target: CompensationMode) =>
     (target === "death" ? deathSlotRef : injurySlotRef).current;
-  // 마지막 collect 가 실제로 담은 모드. markSaved 는 그 모드만 저장 완료로 둔다.
-  const collectedModeRef = useRef<CompensationMode | null>(null);
-
   useCaseSlot("compensation", {
     // 사건 파일에는 손해배상 계산이 하나만 들어간다. 지금 모드에 내용이 있으면 그것을,
     // 없으면 다른 모드를 담는다. 둘 다 있으면 지금 모드를 담고 빠진 쪽을 알린다.
     collect: () => {
       const other: CompensationMode = mode === "death" ? "injury" : "death";
-      const current = slotOf(mode)?.collect() ?? { status: "pristine" };
-      const fallback = slotOf(other)?.collect() ?? { status: "pristine" };
-      if (current.status === "pristine") {
-        collectedModeRef.current = fallback.status === "ok" ? other : null;
-        return fallback;
+      const current: CaseCollectOutcome = slotOf(mode)?.collect() ?? { status: "pristine" };
+      const fallback: CaseCollectOutcome = slotOf(other)?.collect() ?? { status: "pristine" };
+      // 초기화한 모드는 파일에서 빠진 상태가 새 저장 기준이다. 입력이 남은 다른 모드는
+      // 실제로 담았을 때만 저장 처리한다.
+      if (current.status === "pristine" || fallback.status === "pristine") {
+        const selected = current.status === "pristine" ? fallback : current;
+        if (selected.status === "invalid") return selected;
+        return {
+          ...selected,
+          markSaved: () => {
+            if (current.status !== "invalid") current.markSaved?.();
+            if (fallback.status !== "invalid") fallback.markSaved?.();
+          },
+        };
       }
-      collectedModeRef.current = current.status === "ok" ? mode : null;
-      if (current.status === "ok" && fallback.status !== "pristine") {
+      if (current.status === "ok") {
         return {
           ...current,
           notice: `손해배상 ${COMPENSATION_MODE_LABELS[other]} 입력은 이 사건 파일에 들어가지 않습니다.`,
@@ -1614,9 +1630,6 @@ export function CompensationCalculator({ active = true }: { active?: boolean }) 
       slotOf(target === "death" ? "injury" : "death")?.reset();
       setMode(target);
       return differs;
-    },
-    markSaved: () => {
-      if (collectedModeRef.current) slotOf(collectedModeRef.current)?.markSaved();
     },
     reset: () => {
       injurySlotRef.current?.reset();
@@ -1687,7 +1700,10 @@ function InjuryCompensationView({ active = true, caseSlotRef }: CompensationView
 
   const dirtySnapshot = useMemo(() => buildCompensationDirtySnapshot(state, note), [state, note]);
   const markCompensationClean = useLcalcDirtyTracker("compensation", dirtySnapshot);
-  const pristineSnapshotRef = useRef(dirtySnapshot);
+  const { pristine, resetForCase, resetManually } = useCaseBaseline(
+    dirtySnapshot,
+    markCompensationClean,
+  );
   const resultFingerprint = buildCompensationDirtySnapshot(state, "");
   const {
     value: result,
@@ -1774,7 +1790,8 @@ function InjuryCompensationView({ active = true, caseSlotRef }: CompensationView
     } catch (e) {
       setToast({
         type: "error",
-        message: e instanceof Error ? e.message : "작업 중 알 수 없는 오류가 발생했습니다.",
+        message:
+          e instanceof Error ? e.message : "작업을 마치지 못했습니다. 잠시 후 다시 시도해 주세요.",
       });
     } finally {
       setLoadingAction(null);
@@ -1892,13 +1909,14 @@ function InjuryCompensationView({ active = true, caseSlotRef }: CompensationView
 
   const caseSlot: CaseSlot = {
     collect: () => {
-      if (dirtySnapshot === pristineSnapshotRef.current) {
-        return { status: "pristine" };
+      if (pristine()) {
+        return { status: "pristine", markSaved: markCompensationClean };
       }
       try {
         const input = buildCompensationInput(state);
         return {
           status: "ok",
+          markSaved: markCompensationClean,
           file: buildCompensationLcalcFile(input, computeCompensation(input), note),
         };
       } catch {
@@ -1906,8 +1924,7 @@ function InjuryCompensationView({ active = true, caseSlotRef }: CompensationView
       }
     },
     apply: applyLoadedFile,
-    markSaved: () => markCompensationClean(),
-    reset: handleReset,
+    reset: () => resetForCase(handleReset),
   };
   useEffect(() => {
     if (caseSlotRef) caseSlotRef.current = caseSlot;
@@ -1915,7 +1932,7 @@ function InjuryCompensationView({ active = true, caseSlotRef }: CompensationView
 
   const handleLoadLcalc = () =>
     runAction("load", async () => {
-      const file = await ipc.loadLcalc();
+      const file = await ipc.loadLcalc("compensation");
       if (!file) return "불러오기를 취소했습니다.";
       applyLoadedFile(file);
       return ".lcalc 파일을 불러왔습니다.";
@@ -1926,7 +1943,7 @@ function InjuryCompensationView({ active = true, caseSlotRef }: CompensationView
       void handleSaveLcalc();
     },
     onCalculate: handleCalculate,
-    onReset: handleReset,
+    onReset: () => resetManually(handleReset),
     enabled: active,
   });
 
@@ -2237,7 +2254,7 @@ function InjuryCompensationView({ active = true, caseSlotRef }: CompensationView
             </label>
             <label className="grid gap-2 text-sm font-medium">
               일당 직접 입력 (원/일, 선택)
-              <Input
+              <WonInput
                 inputMode="numeric"
                 placeholder="예: 172,068"
                 aria-label="일당 직접 입력"
@@ -2344,7 +2361,7 @@ function InjuryCompensationView({ active = true, caseSlotRef }: CompensationView
                 <div className="grid content-start gap-2">
                   <label className="grid gap-2 text-sm font-medium">
                     장해급여 (원, 과실상계 전에 일실수입에서 공제)
-                    <Input
+                    <WonInput
                       inputMode="numeric"
                       placeholder="예: 50,000,000"
                       value={formatWonInput(state.disabilityBenefitWonText)}
@@ -2366,7 +2383,7 @@ function InjuryCompensationView({ active = true, caseSlotRef }: CompensationView
             <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
               <label className="grid gap-2 text-sm font-medium">
                 위자료 (원)
-                <Input
+                <WonInput
                   inputMode="numeric"
                   placeholder="예: 5,000,000"
                   value={formatWonInput(state.solatiumWonText)}
@@ -2418,7 +2435,7 @@ function InjuryCompensationView({ active = true, caseSlotRef }: CompensationView
           <Button onClick={handleCalculate} type="button">
             계산
           </Button>
-          <Button onClick={handleReset} variant="outline" type="button">
+          <Button onClick={() => resetManually(handleReset)} variant="outline" type="button">
             초기화
           </Button>
         </div>
@@ -2579,7 +2596,10 @@ function DeathCompensationView({ active = true, caseSlotRef }: CompensationViewP
     [state, note],
   );
   const markCompensationClean = useLcalcDirtyTracker("compensation-death", dirtySnapshot);
-  const pristineSnapshotRef = useRef(dirtySnapshot);
+  const { pristine, resetForCase, resetManually } = useCaseBaseline(
+    dirtySnapshot,
+    markCompensationClean,
+  );
   const resultFingerprint = buildCompensationDeathDirtySnapshot(state, "");
   const {
     value: result,
@@ -2667,7 +2687,8 @@ function DeathCompensationView({ active = true, caseSlotRef }: CompensationViewP
     } catch (e) {
       setToast({
         type: "error",
-        message: e instanceof Error ? e.message : "작업 중 알 수 없는 오류가 발생했습니다.",
+        message:
+          e instanceof Error ? e.message : "작업을 마치지 못했습니다. 잠시 후 다시 시도해 주세요.",
       });
     } finally {
       setLoadingAction(null);
@@ -2777,13 +2798,14 @@ function DeathCompensationView({ active = true, caseSlotRef }: CompensationViewP
 
   const caseSlot: CaseSlot = {
     collect: () => {
-      if (dirtySnapshot === pristineSnapshotRef.current) {
-        return { status: "pristine" };
+      if (pristine()) {
+        return { status: "pristine", markSaved: markCompensationClean };
       }
       try {
         const input = buildCompensationDeathInput(state);
         return {
           status: "ok",
+          markSaved: markCompensationClean,
           file: buildCompensationDeathLcalcFile(input, computeCompensationDeath(input), note),
         };
       } catch {
@@ -2791,8 +2813,7 @@ function DeathCompensationView({ active = true, caseSlotRef }: CompensationViewP
       }
     },
     apply: applyLoadedFile,
-    markSaved: () => markCompensationClean(),
-    reset: handleReset,
+    reset: () => resetForCase(handleReset),
   };
   useEffect(() => {
     if (caseSlotRef) caseSlotRef.current = caseSlot;
@@ -2800,7 +2821,7 @@ function DeathCompensationView({ active = true, caseSlotRef }: CompensationViewP
 
   const handleLoadLcalc = () =>
     runAction("load", async () => {
-      const file = await ipc.loadLcalc();
+      const file = await ipc.loadLcalc("compensation-death");
       if (!file) return "불러오기를 취소했습니다.";
       applyLoadedFile(file);
       return ".lcalc 파일을 불러왔습니다.";
@@ -2811,7 +2832,7 @@ function DeathCompensationView({ active = true, caseSlotRef }: CompensationViewP
       void handleSaveLcalc();
     },
     onCalculate: handleCalculate,
-    onReset: handleReset,
+    onReset: () => resetManually(handleReset),
     enabled: active,
   });
 
@@ -2920,7 +2941,7 @@ function DeathCompensationView({ active = true, caseSlotRef }: CompensationViewP
             </label>
             <label className="grid gap-2 text-sm font-medium">
               일당 직접 입력 (원/일, 선택)
-              <Input
+              <WonInput
                 inputMode="numeric"
                 placeholder="예: 172,068"
                 aria-label="일당 직접 입력"
@@ -3066,7 +3087,7 @@ function DeathCompensationView({ active = true, caseSlotRef }: CompensationViewP
               (!state.includeHeirs || state.survivorBenefitWonText !== "") ? (
                 <label className="grid gap-2 text-sm font-medium">
                   유족급여 (원, 과실상계 전에 일실수입에서 공제)
-                  <Input
+                  <WonInput
                     inputMode="numeric"
                     placeholder="예: 100,000,000"
                     value={formatWonInput(state.survivorBenefitWonText)}
@@ -3111,7 +3132,7 @@ function DeathCompensationView({ active = true, caseSlotRef }: CompensationViewP
             <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
               <label className="grid gap-2 text-sm font-medium">
                 장례비 (원)
-                <Input
+                <WonInput
                   inputMode="numeric"
                   placeholder="예: 5,000,000"
                   value={formatWonInput(state.funeralExpenseWonText)}
@@ -3120,7 +3141,7 @@ function DeathCompensationView({ active = true, caseSlotRef }: CompensationViewP
               </label>
               <label className="grid gap-2 text-sm font-medium">
                 위자료 (원)
-                <Input
+                <WonInput
                   inputMode="numeric"
                   placeholder="예: 80,000,000"
                   value={formatWonInput(state.solatiumWonText)}
@@ -3277,7 +3298,7 @@ function DeathCompensationView({ active = true, caseSlotRef }: CompensationViewP
           <Button onClick={handleCalculate} type="button">
             계산
           </Button>
-          <Button onClick={handleReset} variant="outline" type="button">
+          <Button onClick={() => resetManually(handleReset)} variant="outline" type="button">
             초기화
           </Button>
         </div>
@@ -3676,6 +3697,7 @@ function DeductionRowsInput<T extends { uid: string; label: string }>({
       {items.map((item) => {
         const text = (item as unknown as Record<string, string>)[field.key] ?? "";
         const isAmount = field.key === "amountText";
+        const ValueInput = isAmount ? WonInput : Input;
         return (
           <div key={item.uid} className="grid grid-cols-[1fr_140px_auto] items-center gap-2">
             <Input
@@ -3683,7 +3705,7 @@ function DeductionRowsInput<T extends { uid: string; label: string }>({
               value={item.label}
               onChange={(e) => patch(item.uid, { label: e.target.value } as Partial<T>)}
             />
-            <Input
+            <ValueInput
               inputMode={isAmount ? "numeric" : "decimal"}
               placeholder={field.placeholder}
               aria-label={`${name} ${field.placeholder}`}
@@ -3906,7 +3928,7 @@ function SurvivorRecipientsFields({
               </option>
             ))}
           </Select>
-          <Input
+          <WonInput
             inputMode="numeric"
             placeholder="유족급여 (원)"
             aria-label="수급권자 유족급여"

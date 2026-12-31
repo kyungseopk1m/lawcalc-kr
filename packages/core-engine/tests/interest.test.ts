@@ -170,6 +170,13 @@ describe("calculateInterest — defensive checks", () => {
     expect(() => calculateInterest(input({ principal: Number.NaN }))).toThrow();
   });
 
+  it.each([0.5, 1.25, Number.MAX_SAFE_INTEGER + 1])(
+    "rejects invalid won principal %s",
+    (principal) => {
+      expect(() => calculateInterest(input({ principal }))).toThrow(/principal/);
+    },
+  );
+
   it("rejects principal = 0", () => {
     expect(() => calculateInterest(input({ principal: 0 }))).toThrow(/principal/);
   });

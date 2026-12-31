@@ -13,10 +13,10 @@ import { useUpdater } from "./useUpdater";
  */
 /** check() 가 실제로 쓰는 필드만 흉내낸다. 반환 타입을 박아야 mock 이 any 로 새지 않는다. */
 type FakeUpdate = { version: string; body?: string };
-const check = vi.fn<() => Promise<FakeUpdate | null>>();
+const check = vi.fn<(options?: { timeout?: number }) => Promise<FakeUpdate | null>>();
 
 vi.mock("@tauri-apps/plugin-updater", () => ({
-  check: () => check(),
+  check: (options?: { timeout?: number }) => check(options),
 }));
 vi.mock("@tauri-apps/plugin-process", () => ({
   relaunch: vi.fn(),
@@ -27,6 +27,22 @@ afterEach(() => {
 });
 
 describe("useUpdater", () => {
+  it("늦게 끝난 자동 확인이 수동 확인 결과를 덮지 않는다", async () => {
+    let finish!: () => void;
+    check
+      .mockReturnValueOnce(
+        new Promise<null>((resolve) => {
+          finish = () => resolve(null);
+        }),
+      )
+      .mockResolvedValueOnce({ version: "1.0.0", body: "수동" });
+    const { result } = renderHook(() => useUpdater());
+    await act(() => result.current.checkNow());
+    await act(() => Promise.resolve(finish()));
+    expect(check).toHaveBeenCalledWith({ timeout: 15_000 });
+    expect(result.current.state).toMatchObject({ status: "available", notes: "수동" });
+  });
+
   it("자동 체크가 실패해도 조용히 idle 을 유지한다", async () => {
     check.mockRejectedValue(new Error("network unreachable"));
 

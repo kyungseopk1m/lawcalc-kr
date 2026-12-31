@@ -5,9 +5,9 @@ import {
 } from "@lawcalc-kr/core-engine";
 import { useMemo, useState } from "react";
 
-import { formatWon, formatWonInput, parseWonText } from "../../lib/format-won";
+import { formatWon, formatWonInput, parseWonAmount, parseWonText } from "../../lib/format-won";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
+import { Input, WonInput } from "../ui/input";
 import { Select } from "../ui/select";
 
 /**
@@ -45,17 +45,17 @@ export function CaseValueEstimator({ onApply }: { onApply: (caseValue: number) =
   const needsSecuredClaim = selectedKind?.securedClaimLimited === true;
 
   const result = useMemo<RealEstateCaseValueResult | { error: string }>(() => {
-    const objectValueWon = Number(parseWonText(objectValueText) || "0");
-    const shareNumerator = Number(shareNumeratorText || "1");
-    const shareDenominator = Number(shareDenominatorText || "1");
     try {
+      const objectValueWon = parseWonAmount(objectValueText);
+      const shareNumerator = Number(shareNumeratorText || "1");
+      const shareDenominator = Number(shareDenominatorText || "1");
       return computeRealEstateCaseValue({
         objectValueWon,
         claimKindId,
         // 피담보채권액을 쓰지 않는 종류에 넘기면 엔진이 거부한다. 필요한 종류에만 넘긴다.
         // 필요한데 비어 있으면 넘기지 않아 엔진 오류로 입력을 요구한다 (0 으로 대신하지 않는다).
         ...(needsSecuredClaim && parseWonText(securedClaimText)
-          ? { securedClaimWon: Number(parseWonText(securedClaimText)) }
+          ? { securedClaimWon: parseWonAmount(securedClaimText) }
           : {}),
         shareNumerator,
         shareDenominator,
@@ -101,7 +101,7 @@ export function CaseValueEstimator({ onApply }: { onApply: (caseValue: number) =
         </label>
         <label className="grid gap-2 text-sm font-medium">
           {selectedKind?.objectLabelKo ?? "목적물 가액"}
-          <Input
+          <WonInput
             value={formatWonInput(objectValueText)}
             inputMode="numeric"
             placeholder="예: 300,000,000"
@@ -117,7 +117,7 @@ export function CaseValueEstimator({ onApply }: { onApply: (caseValue: number) =
         {needsSecuredClaim ? (
           <label className="grid gap-2 text-sm font-medium">
             피담보채권액
-            <Input
+            <WonInput
               value={formatWonInput(securedClaimText)}
               inputMode="numeric"
               placeholder="예: 120,000,000"

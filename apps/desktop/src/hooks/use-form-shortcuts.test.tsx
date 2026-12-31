@@ -45,6 +45,18 @@ describe("Esc 초기화 확인", () => {
     expect(onReset).not.toHaveBeenCalled();
   });
 
+  it("대화상자에서 Esc를 소비한 뒤 계산 화면의 첫 Esc는 초기화하지 않는다", () => {
+    const onReset = vi.fn();
+    render(<Probe onReset={onReset} />);
+    esc();
+    const modal = render(<div role="dialog" aria-modal="true" tabIndex={-1} />);
+    act(() => screen.getByRole("dialog").focus());
+    modal.unmount();
+    esc();
+    expect(onReset).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toBeTruthy();
+  });
+
   it("두 번째 Esc 로 초기화하면 안내를 바로 내린다", () => {
     const onReset = vi.fn();
     render(<Probe onReset={onReset} />);

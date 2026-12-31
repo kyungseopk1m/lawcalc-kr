@@ -37,8 +37,8 @@ export function calculateInterest(
   if (input.principal <= 0) {
     throw new RangeError(`calculateInterest: principal must be > 0 (got ${input.principal})`);
   }
-  if (!Number.isFinite(input.principal)) {
-    throw new RangeError("calculateInterest: principal must be a finite number");
+  if (!Number.isSafeInteger(input.principal)) {
+    throw new RangeError("calculateInterest: principal must be a safe integer");
   }
   const dataset = loadLegalRates(deps?.dataset);
   const segments = resolveSegments(input, { dataset });

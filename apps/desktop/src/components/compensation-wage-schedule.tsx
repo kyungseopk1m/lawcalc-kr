@@ -24,7 +24,7 @@ import { formatWonInput, parseWonText } from "../lib/format-won";
 import { FieldError, parseNumberText } from "../lib/parse-number";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
-import { Input } from "./ui/input";
+import { Input, WonInput } from "./ui/input";
 import { Select } from "./ui/select";
 import { HelpText } from "./form/HelpText";
 
@@ -122,7 +122,7 @@ export function WageScheduleCard({
                 </label>
                 <label className="grid gap-1 text-xs">
                   월소득 (원)
-                  <Input
+                  <WonInput
                     inputMode="numeric"
                     aria-label={`승급 ${i + 1} 월소득`}
                     value={formatWonInput(row.monthlyText)}
@@ -204,7 +204,7 @@ export function WageScheduleCard({
                 </label>
                 <label className="grid gap-1 text-xs">
                   월소득 (원)
-                  <Input
+                  <WonInput
                     inputMode="numeric"
                     aria-label={`표 ${i + 1}행 월소득`}
                     value={formatWonInput(row.monthlyText)}

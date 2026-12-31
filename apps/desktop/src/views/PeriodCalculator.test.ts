@@ -292,3 +292,21 @@ describe("사용자 지정 공휴일 (임시공휴일·선거일)", () => {
     expect(() => parseLoadedPeriodLcalcInput(broken)).toThrow(/YYYY-MM-DD/);
   });
 });
+
+it.each(["14일", "-3", "", "0", "1201", "28"])(
+  "일수 모드는 숨은 수량 %s와 무관하게 다시 열린다",
+  (countText) => {
+    const saved = periodLcalcFile(form({ mode: "span", countText }));
+    validateLcalcEnvelope(JSON.parse(JSON.stringify(saved)) as PeriodLcalcFile);
+    expect(saved.payload.input.period.count).toBe(countText === "28" ? 28 : 14);
+  },
+);
+
+it.each(["", "2026-09-03", "2026-10-01"])(
+  "만료일 모드는 숨은 종료일 %s와 무관하게 다시 열린다",
+  (to) => {
+    const saved = periodLcalcFile(form({ to }));
+    validateLcalcEnvelope(JSON.parse(JSON.stringify(saved)) as PeriodLcalcFile);
+    expect(saved.payload.input.span.to).toBe(to === "2026-10-01" ? to : "2026-09-04");
+  },
+);

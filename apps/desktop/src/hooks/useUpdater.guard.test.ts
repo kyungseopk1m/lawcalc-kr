@@ -48,11 +48,39 @@ describe("useUpdater", () => {
     expect(fake.install).not.toHaveBeenCalled();
     expect(hook.result.current.state.status).toBe("downloaded");
 
+    act(() => hook.result.current.dismiss());
+    expect(hook.result.current.state.status).toBe("idle");
     act(() => dirty.setLcalcDocumentDirty("interest", false));
+    await act(() => hook.result.current.checkNow());
+    expect(hook.result.current.state.status).toBe("downloaded");
     fake.install.mockResolvedValue();
     await act(() => hook.result.current.confirmInstall());
     expect(fake.download).toHaveBeenCalledTimes(1);
+    expect(fake.download).toHaveBeenCalledWith(expect.any(Function), { timeout: 120_000 });
     expect(fake.install).toHaveBeenCalledTimes(1);
+  });
+
+  it("설치 후 저장하러 창을 닫으면 재설치 없이 재시작 단계로 돌아온다", async () => {
+    const { hook, dirty } = await setup("Macintosh");
+    const { relaunch } = await import("@tauri-apps/plugin-process");
+    vi.mocked(relaunch)
+      .mockReset()
+      .mockRejectedValueOnce(new Error("중단"))
+      .mockResolvedValue(undefined);
+    await act(() => hook.result.current.confirmInstall());
+    act(() => hook.result.current.dismiss());
+    await act(() => hook.result.current.checkNow());
+    expect(hook.result.current.state.status).toBe("ready");
+    dirty.setLcalcDocumentDirty("case-title", true);
+    await act(() => hook.result.current.relaunch());
+    expect(relaunch).not.toHaveBeenCalled();
+    dirty.setLcalcDocumentDirty("case-title", false);
+    await act(() => hook.result.current.relaunch());
+    expect(hook.result.current.state).toMatchObject({ status: "error", previous: "relaunch" });
+    await act(() => hook.result.current.retry());
+    expect(relaunch).toHaveBeenCalledTimes(2);
+    expect(fake.install).toHaveBeenCalledOnce();
+    expect(fake.download).toHaveBeenCalledOnce();
   });
 
   it("재시작은 Finished 이벤트가 아니라 설치가 끝난 뒤에 열린다", async () => {
@@ -73,7 +101,7 @@ describe("useUpdater", () => {
       pending = hook.result.current.confirmInstall();
     });
     await waitFor(() => expect(fake.install).toHaveBeenCalled());
-    expect(hook.result.current.state.status).not.toBe("ready");
+    expect(hook.result.current.state.status).toBe("installing");
     await act(async () => {
       finishInstall();
       await pending;

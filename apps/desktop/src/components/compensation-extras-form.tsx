@@ -47,7 +47,7 @@ import { formatWon, formatWonInput, parseWonText } from "../lib/format-won";
 import { FieldError, parseNumberText } from "../lib/parse-number";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
-import { Input } from "./ui/input";
+import { Input, WonInput } from "./ui/input";
 import { Select } from "./ui/select";
 import { HelpText } from "./form/HelpText";
 
@@ -319,7 +319,7 @@ export function LostRetirementCard({
       {value.method === "direct" ? (
         <label className="grid gap-2 text-sm font-medium">
           일실퇴직금 (원)
-          <Input
+          <WonInput
             inputMode="numeric"
             aria-label="일실퇴직금 직접 입력"
             value={formatWonInput(value.amountText)}
@@ -338,7 +338,7 @@ export function LostRetirementCard({
           </label>
           <label className="grid gap-2 text-sm font-medium">
             정년퇴직금 (원)
-            <Input
+            <WonInput
               inputMode="numeric"
               aria-label="정년퇴직금"
               value={formatWonInput(value.payAtRetirementText)}
@@ -355,7 +355,7 @@ export function LostRetirementCard({
           </label>
           <label className="grid gap-2 text-sm font-medium">
             기수령액 (사고일 기준 퇴직금, 원)
-            <Input
+            <WonInput
               inputMode="numeric"
               aria-label="기수령 퇴직금"
               value={formatWonInput(value.payAtSeparationText)}
@@ -569,7 +569,7 @@ function SolatiumClaimantRows({
             value={row.name}
             onChange={(e) => update(row.uid, { name: e.target.value })}
           />
-          <Input
+          <WonInput
             inputMode="numeric"
             placeholder="위자료 (원)"
             aria-label={`${noun} 위자료`}
@@ -675,7 +675,7 @@ export function DeathClaimantsCard({
           {names.map((name) => (
             <label key={name} className="grid grid-cols-[1fr_160px] items-center gap-2 text-sm">
               {name}
-              <Input
+              <WonInput
                 inputMode="numeric"
                 placeholder="위자료 (원)"
                 aria-label={`${name} 고유 위자료`}
@@ -711,7 +711,7 @@ export function DeathClaimantsCard({
             <div className="grid content-start gap-2">
               <label className="grid gap-2 text-sm font-medium">
                 산재 장의비 (원, 선택)
-                <Input
+                <WonInput
                   inputMode="numeric"
                   aria-label="산재 장의비"
                   value={formatWonInput(value.funeralBenefitText)}
@@ -935,7 +935,7 @@ export function DelayDamagesCard({
       </div>
       {stale && value.enabled ? (
         <p role="status" className="text-xs text-muted-foreground">
-          입력이 바뀌었습니다. 다시 계산하면 새 최종액으로 지연손해금을 계산합니다.
+          입력값이 바뀌었습니다. 다시 계산하면 바뀐 최종액을 기준으로 지연손해금이 나옵니다.
         </p>
       ) : null}
       {!stale && computed.error ? <FieldError message={computed.error} /> : null}
@@ -1045,7 +1045,7 @@ export function DocumentTextCard({
       ) : null}
       {stale ? (
         <p role="status" className="text-xs text-muted-foreground">
-          입력이 바뀌었습니다. 다시 계산하면 새 결과로 문단을 만듭니다.
+          입력값이 바뀌었습니다. 다시 계산하면 문단에 새 결과가 반영됩니다.
         </p>
       ) : null}
       {!stale && computed.error ? <FieldError message={computed.error} /> : null}

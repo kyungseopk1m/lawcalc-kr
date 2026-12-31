@@ -36,8 +36,9 @@ export type UpdaterState =
   | { status: "downloading"; downloaded: number; contentLength?: number | undefined }
   // 다운로드는 끝났지만 미저장 변경이 있어 설치(= Windows 에서 앱 종료)를 멈춘 상태.
   | { status: "downloaded" }
+  | { status: "installing" }
   | { status: "ready" }
-  | { status: "error"; message: string; previous: "checking" | "downloading" };
+  | { status: "error"; message: string; previous: "checking" | "downloading" | "relaunch" };
 
 export interface UpdaterApi {
   state: UpdaterState;
@@ -59,13 +60,23 @@ export function useUpdater(): UpdaterApi {
   const [state, setState] = useState<UpdaterState>({ status: "idle" });
   const pendingRef = useRef<Update | null>(null);
   const downloadedRef = useRef(false);
+  // 저장하러 창을 닫아도 받은 파일과 설치 완료 상태는 앱을 종료할 때까지 보존한다.
+  const installedRef = useRef(false);
 
+  // 시작 시 자동 확인이 늦게 끝나도 사용자가 다시 확인한 결과를 덮지 않는다.
+  const checkId = useRef(0);
   const runCheck = useCallback(async (manual: boolean) => {
+    const id = ++checkId.current;
     if (manual) {
       setState({ status: "checking" });
     }
     try {
-      const update = await check();
+      // 모달이 열린 동안 저장할 수 없으므로 네트워크 대기를 제한한다.
+      const update = await check({ timeout: 15_000 });
+      if (id !== checkId.current) {
+        await update?.close();
+        return;
+      }
       if (!update) {
         setState(manual ? { status: "uptodate" } : { status: "idle" });
         return;
@@ -78,6 +89,7 @@ export function useUpdater(): UpdaterApi {
         notes: update.body,
       });
     } catch (err) {
+      if (id !== checkId.current) return;
       // signing key 미설정 / 네트워크 실패 / endpoint 미설정 모두 여기로.
       if (import.meta.env.DEV) {
         console.debug("[useUpdater] check failed:", err);
@@ -104,7 +116,9 @@ export function useUpdater(): UpdaterApi {
       return;
     }
     try {
+      setState({ status: "installing" });
       await pending.install();
+      installedRef.current = true;
       // Finished 이벤트는 서명 검증·설치 전에 오므로 재시작은 설치가 끝난 뒤에 연다.
       setState({ status: "ready" });
     } catch (err) {
@@ -125,15 +139,18 @@ export function useUpdater(): UpdaterApi {
         let downloaded = 0;
         let contentLength: number | undefined;
         setState({ status: "downloading", downloaded: 0, contentLength });
-        await pending.download((event: DownloadEvent) => {
-          if (event.event === "Started") {
-            contentLength = event.data.contentLength;
-            setState({ status: "downloading", downloaded: 0, contentLength });
-          } else if (event.event === "Progress") {
-            downloaded += event.data.chunkLength;
-            setState({ status: "downloading", downloaded, contentLength });
-          }
-        });
+        await pending.download(
+          (event: DownloadEvent) => {
+            if (event.event === "Started") {
+              contentLength = event.data.contentLength;
+              setState({ status: "downloading", downloaded: 0, contentLength });
+            } else if (event.event === "Progress") {
+              downloaded += event.data.chunkLength;
+              setState({ status: "downloading", downloaded, contentLength });
+            }
+          },
+          { timeout: 120_000 },
+        );
         downloadedRef.current = true;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -145,6 +162,8 @@ export function useUpdater(): UpdaterApi {
   }, [runInstall]);
 
   const checkNow = useCallback(async () => {
+    if (installedRef.current) return setState({ status: "ready" });
+    if (downloadedRef.current) return setState({ status: "downloaded" });
     await runCheck(true);
   }, [runCheck]);
 
@@ -153,17 +172,17 @@ export function useUpdater(): UpdaterApi {
   }, [runDownloadAndInstall]);
 
   const dismiss = useCallback(() => {
-    pendingRef.current = null;
-    downloadedRef.current = false;
+    if (!downloadedRef.current || installedRef.current) pendingRef.current = null;
     setState({ status: "idle" });
   }, []);
 
   const relaunch = useCallback(async () => {
+    if (hasUnsavedLcalcChangesNow()) return setState({ status: "ready" });
     try {
       await relaunchProcess();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      setState({ status: "error", message, previous: "downloading" });
+      setState({ status: "error", message, previous: "relaunch" });
     }
   }, []);
 
@@ -171,10 +190,12 @@ export function useUpdater(): UpdaterApi {
     if (state.status !== "error") return;
     if (state.previous === "checking") {
       await runCheck(true);
+    } else if (state.previous === "relaunch") {
+      await relaunch();
     } else {
       await runDownloadAndInstall();
     }
-  }, [state, runCheck, runDownloadAndInstall]);
+  }, [state, runCheck, runDownloadAndInstall, relaunch]);
 
   // 앱 시작 시 1 회 백그라운드 체크 (hop 패턴: 시작 시만, 주기적 체크 없음).
   useEffect(() => {

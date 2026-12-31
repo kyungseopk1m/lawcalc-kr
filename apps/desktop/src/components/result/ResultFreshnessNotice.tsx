@@ -14,12 +14,7 @@ export function ResultFreshnessNotice({
   if (!stale && !notice) return null;
   return (
     <Notice tone="warn" testId="result-freshness-notice">
-      {stale ? (
-        <span>
-          결과가 지금 입력과 맞지 않습니다. 다시 계산하세요. 그 전까지 내보내기와 저장은 막아
-          둡니다.
-        </span>
-      ) : null}
+      {stale ? <span>저장하거나 내보내려면 다시 계산해 주세요.</span> : null}
       {notice ? <span>{notice}</span> : null}
     </Notice>
   );

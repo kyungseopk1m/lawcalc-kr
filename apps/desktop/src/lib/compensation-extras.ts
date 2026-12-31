@@ -32,7 +32,7 @@ import {
   loadLifeExpectancyTable,
 } from "@lawcalc-kr/datasets-compensation";
 
-import { formatWon, parseWonAmount } from "./format-won";
+import { formatWon, parseWonAmount, wonInputError } from "./format-won";
 import { parseNumberText, readNumber } from "./parse-number";
 
 /* ------------------------------------------------------------------ 기대여명 */
@@ -416,7 +416,7 @@ export function orphanedOwnSolatium(
   heirNames: readonly string[],
 ): { name: string; won: number }[] {
   return Object.entries(state.ownSolatium)
-    .filter(([name]) => !heirNames.includes(name))
+    .filter(([name, text]) => !heirNames.includes(name) && !wonInputError(text))
     .map(([name, text]) => ({ name, won: parseWonAmount(text, 0) }))
     .filter((item) => item.won > 0);
 }

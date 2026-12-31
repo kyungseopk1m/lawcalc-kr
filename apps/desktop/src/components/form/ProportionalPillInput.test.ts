@@ -46,8 +46,8 @@ describe("appendPillToken", () => {
     expect(appendPillToken("1000000", "2,000,000")).toBe("1000000 / 2000000");
   });
 
-  it("비 digit pending 은 거부", () => {
-    expect(appendPillToken("1000000", "abc")).toBe("1000000");
+  it("잘못된 값을 누락하지 않고 오류 표시용으로 보존", () => {
+    expect(appendPillToken("1000000", "1억")).toBe("1000000 / 1억");
   });
 });
 

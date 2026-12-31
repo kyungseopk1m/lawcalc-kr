@@ -11,16 +11,21 @@ import {
   type queries,
 } from "@testing-library/react";
 
+import { ask } from "@tauri-apps/plugin-dialog";
+import { hasUnsavedLcalcChangesNow } from "../lib/lcalc-dirty-state";
 import type * as IpcModule from "../lib/ipc";
 
 /**
  * 결과-입력 지문. 계산한 뒤 입력을 바꾸면 옛 결과가 내보내기·`.lcalc` 저장으로 나가지 않아야
  * 한다. 화면마다 "계산 → 입력 변경 → 버튼 비활성 + 안내" 를 확인한다.
  */
-const { savedFiles, loadQueue } = vi.hoisted(() => ({
+const { savedFiles, loadQueue, saveResult } = vi.hoisted(() => ({
+  saveResult: vi.fn<() => Promise<string | null>>(),
   savedFiles: [] as unknown[],
   loadQueue: [] as unknown[],
 }));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
 
 vi.mock("../lib/ipc", async (importOriginal) => {
   const actual = await importOriginal<typeof IpcModule>();
@@ -29,7 +34,7 @@ vi.mock("../lib/ipc", async (importOriginal) => {
     ipc: {
       saveLcalc: (file: unknown) => {
         savedFiles.push(JSON.parse(JSON.stringify(file)));
-        return Promise.resolve("/tmp/test.lcalc");
+        return saveResult();
       },
       loadLcalc: () => Promise.resolve(loadQueue.shift() ?? null),
       copyToClipboard: () => Promise.resolve(),
@@ -57,6 +62,8 @@ beforeAll(() => {
   })) as unknown as typeof window.matchMedia;
 });
 beforeEach(() => {
+  vi.mocked(ask).mockReset();
+  saveResult.mockReset().mockResolvedValue("/tmp/test.lcalc");
   savedFiles.length = 0;
   loadQueue.length = 0;
 });
@@ -71,7 +78,7 @@ const button = (view: View, name: string) => view.getByRole<HTMLButtonElement>("
 
 function expectStale(view: View, exportButtons: string[]) {
   expect(view.getByTestId("result-freshness-notice").textContent).toContain(
-    "결과가 지금 입력과 맞지 않습니다",
+    "저장하거나 내보내려면 다시 계산해 주세요",
   );
   for (const name of [...exportButtons, ".lcalc 저장"]) {
     expect(button(view, name).disabled).toBe(true);
@@ -98,6 +105,27 @@ describe("결과-입력 지문: 계산 뒤 입력을 바꾸면 내보내기·저
     change(view.getByLabelText("종료일"), "2000-01-01");
 
     expectStale(view, ["PDF", "CSV"]);
+  });
+
+  it.each([
+    ["변제 금액", "5천만원", AppropriationCalculator],
+    ["상속재산 금액 (원)", "-500", InheritanceCalculator],
+    ["지급보수액", "1e6", LitigationCostCalculator],
+    ["위자료 (원)", "1.5억", CompensationCalculator],
+  ] as const)("%s 잘못된 입력을 보존하고 계산·저장을 막는다", (label, raw, Calculator) => {
+    render(<Calculator />);
+    const view = within(screen.queryByTestId("compensation-injury-panel") ?? document.body);
+    const field = view.getByLabelText<HTMLInputElement>(label);
+    change(field, raw);
+    expect(field.value).toBe(raw);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    calculate(view);
+    expect(view.getAllByText(/금액을 숫자로만/).length).toBeGreaterThan(0);
+    expect(button(view, ".lcalc 저장").disabled).toBe(true);
+    change(field, "100,000원");
+    expect(field.getAttribute("aria-invalid")).not.toBe("true");
+    calculate(view);
+    expect(button(view, ".lcalc 저장").disabled).toBe(false);
   });
 
   it("상속: 사망일을 바꾸면 결과가 낡았다고 표시한다", () => {
@@ -216,7 +244,7 @@ describe(".lcalc 열기: 현재 엔진으로 다시 계산한다", () => {
     expect(notice).toContain(`저장 ${(currentFinal + 1_000_000).toLocaleString("ko-KR")}원`);
     expect(notice).toContain(`현재 ${currentFinal.toLocaleString("ko-KR")}원`);
     // 재계산이 성공했으므로 결과는 입력과 맞고, 내보내기·저장이 열려 있다.
-    expect(notice).not.toContain("결과가 지금 입력과 맞지 않습니다");
+    expect(notice).not.toContain("저장하거나 내보내려면 다시 계산해 주세요");
     expect(button(view, ".lcalc 저장").disabled).toBe(false);
   });
 });
@@ -334,6 +362,61 @@ describe("손해배상 사건 파일: 부상·사망 두 view 를 함께 마운�
     expect(screen.getByText(/손해배상 부상 입력은 이 사건 파일에 들어가지 않습니다/)).toBeTruthy();
   });
 
+  it("저장했던 부상을 초기화하고 사망만 저장하면 두 모드 모두 저장 상태가 된다", async () => {
+    const { injury, death, toMode, saveCase } = setup();
+    change(injury.getByPlaceholderText("예: 0.30"), "0.25");
+    await saveCase();
+    fireEvent.click(button(injury, "초기화"));
+    expect(hasUnsavedLcalcChangesNow("compensation")).toBe(true);
+    toMode("사망");
+    change(death.getByPlaceholderText("예: 0.30"), "0.15");
+    expect(compensationModeOf(await saveCase())).toBe("death");
+    await waitFor(() => expect(hasUnsavedLcalcChangesNow()).toBe(false));
+  });
+
+  it("사건 저장 응답을 기다리며 바꾼 사건명과 계산은 미저장으로 남는다", async () => {
+    const { injury } = setup();
+    const ratio = injury.getByPlaceholderText<HTMLInputElement>("예: 0.30");
+    const title = screen.getByLabelText<HTMLInputElement>("사건번호·사건명");
+    change(ratio, "0.25");
+    change(title, "저장본");
+    let finish!: (path: string) => void;
+    saveResult.mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /사건 저장/ }));
+    await waitFor(() => expect(saveResult).toHaveBeenCalledOnce());
+    change(ratio, "0.35");
+    change(title, "나중 수정");
+    finish("test.lcalc");
+    await screen.findByText(/사건 파일을 저장했습니다/);
+    expect(hasUnsavedLcalcChangesNow("compensation")).toBe(true);
+    expect(hasUnsavedLcalcChangesNow("case-title")).toBe(true);
+    change(ratio, "0.25");
+    change(title, "저장본");
+    expect(hasUnsavedLcalcChangesNow()).toBe(false);
+  });
+
+  it("사건 열기를 취소하면 사건명과 미저장 계산을 모두 유지한다", async () => {
+    const { injury, saveCase } = setup();
+    const ratio = injury.getByPlaceholderText<HTMLInputElement>("예: 0.30");
+    change(ratio, "0.25");
+    loadQueue.push(await saveCase());
+    change(ratio, "0.35");
+    const title = screen.getByLabelText<HTMLInputElement>("사건번호·사건명");
+    change(title, "편집 중");
+    vi.mocked(ask).mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole("button", { name: /사건 열기/ }));
+    await screen.findByText("불러오기를 취소했습니다.");
+    expect(ask).toHaveBeenCalledOnce();
+    expect(title.value).toBe("편집 중");
+    expect(ratio.value).toBe("0.35");
+    expect(hasUnsavedLcalcChangesNow("case-title")).toBe(true);
+    expect(hasUnsavedLcalcChangesNow("compensation")).toBe(true);
+  });
+
   it("사망 사건을 연 뒤 부상 사건을 열면 사망 입력이 비워져 다음 저장에 섞이지 않는다", async () => {
     const { injury, death, toMode, saveCase, openCase } = setup();
     toMode("사망");
@@ -347,7 +430,9 @@ describe("손해배상 사건 파일: 부상·사망 두 view 를 함께 마운�
 
     await openCase(caseA);
     expect(death.getByPlaceholderText<HTMLInputElement>("예: 0.30").value).toBe("0.15");
+    expect(hasUnsavedLcalcChangesNow()).toBe(false);
     await openCase(caseB);
+    expect(hasUnsavedLcalcChangesNow()).toBe(false);
     expect(death.getByPlaceholderText<HTMLInputElement>("예: 0.30").value).not.toBe("0.15");
 
     toMode("사망");

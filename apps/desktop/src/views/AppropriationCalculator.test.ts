@@ -29,6 +29,19 @@ function claim(overrides: Partial<ClaimInputState> = {}): ClaimInputState {
 }
 
 describe("buildAppropriationInput", () => {
+  it("연이율의 % 표기를 읽고 잘못된 값을 무이자로 대체하지 않는다", () => {
+    const build = (interestRateText: string) =>
+      buildAppropriationInput([claim({ interestRateText })], {
+        amountText: "5000",
+        allocationType: "legal",
+        targets: [],
+      });
+    expect(build("12.5%").claims[0]?.interestRate).toBe(0.125);
+    expect(build("").claims[0]?.interestRate).toBeUndefined();
+    for (const raw of ["-5", "12퍼센트", "1e3", "1,5"])
+      expect(() => build(raw)).toThrow(/약정 연이율/);
+  });
+
   it("legal directive 의 단일 채권 input 정상 생성", () => {
     const payment: PaymentInputState = {
       amountText: "500000",

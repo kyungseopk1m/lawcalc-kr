@@ -53,7 +53,7 @@ describe("손해배상 추가 섹션 화면", () => {
       target: { value: "20000000" },
     });
     expect(view.queryByTestId("compensation-delay-order-text")).toBeNull();
-    expect(view.getByText(/다시 계산하면 새 최종액으로/)).toBeTruthy();
+    expect(view.getByText(/다시 계산하면 바뀐 최종액을 기준으로/)).toBeTruthy();
   });
 
   it("중복장해율 도우미: 33.3% · 15.5% → 43.63%, 영구장해 행으로 추가", () => {

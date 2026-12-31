@@ -9,7 +9,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   STANDARD_DISCLAIMER,
@@ -36,13 +36,17 @@ import { ResultFreshnessNotice } from "../components/result/ResultFreshnessNotic
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Notice } from "../components/ui/notice";
-import { Input } from "../components/ui/input";
+import { Input, WonInput } from "../components/ui/input";
 import { useFormShortcuts } from "../hooks/use-form-shortcuts";
 import { useResultFingerprint } from "../hooks/use-result-fingerprint";
 import { useCaseSlot } from "../lib/case-file";
-import { formatWon, formatWonInput, parseWonText } from "../lib/format-won";
+import { formatWon, formatWonInput, parseWonAmount, parseWonText } from "../lib/format-won";
 import { ipc, type LcalcFile, type LcalcInheritancePayload } from "../lib/ipc";
-import { createLcalcDirtySnapshot, useLcalcDirtyTracker } from "../lib/lcalc-dirty-state";
+import {
+  createLcalcDirtySnapshot,
+  useCaseBaseline,
+  useLcalcDirtyTracker,
+} from "../lib/lcalc-dirty-state";
 import { CURRENT_LCALC_SCHEMA_VERSION, migrateLcalcFile } from "../lib/lcalc-migrations";
 import { parseLoadedInheritanceLcalcInput, validateLcalcEnvelope } from "../lib/lcalc-validation";
 
@@ -145,7 +149,7 @@ function formatComputedAt(value: string): string {
 /** 상속재산 입력 문자열 → 엔진 입력 키. 비어 있으면 키를 싣지 않아 종전 결과 모양 그대로다. */
 export function withEstate(input: InheritanceInput, estateText: string): InheritanceInput {
   const digits = parseWonText(estateText);
-  return digits === "" ? input : { ...input, estateWon: Number(digits) };
+  return digits === "" ? input : { ...input, estateWon: parseWonAmount(digits) };
 }
 
 /**
@@ -288,7 +292,10 @@ export function InheritanceCalculator({ active = true }: { active?: boolean }) {
     ],
   );
   const markInheritanceClean = useLcalcDirtyTracker("inheritance", dirtySnapshot);
-  const pristineSnapshotRef = useRef(dirtySnapshot);
+  const { pristine, resetForCase, resetManually } = useCaseBaseline(
+    dirtySnapshot,
+    markInheritanceClean,
+  );
   const resultFingerprint = buildInheritanceDirtySnapshot({
     decedent,
     spouse,
@@ -353,7 +360,8 @@ export function InheritanceCalculator({ active = true }: { active?: boolean }) {
     } catch (e) {
       setToast({
         type: "error",
-        message: e instanceof Error ? e.message : "작업 중 알 수 없는 오류가 발생했습니다.",
+        message:
+          e instanceof Error ? e.message : "작업을 마치지 못했습니다. 잠시 후 다시 시도해 주세요.",
       });
     } finally {
       setLoadingAction(null);
@@ -361,9 +369,8 @@ export function InheritanceCalculator({ active = true }: { active?: boolean }) {
   };
 
   const handleCalculate = () => {
-    const input = buildInput();
-
     try {
+      const input = buildInput();
       const r = computeInheritance(input);
       setResult(r);
       setError(null);
@@ -441,7 +448,7 @@ export function InheritanceCalculator({ active = true }: { active?: boolean }) {
       void handleSaveLcalc();
     },
     onCalculate: handleCalculate,
-    onReset: handleReset,
+    onReset: () => resetManually(handleReset),
     enabled: active,
   });
 
@@ -464,13 +471,14 @@ export function InheritanceCalculator({ active = true }: { active?: boolean }) {
 
   useCaseSlot("inheritance", {
     collect: () => {
-      if (dirtySnapshot === pristineSnapshotRef.current) {
-        return { status: "pristine" };
+      if (pristine()) {
+        return { status: "pristine", markSaved: markInheritanceClean };
       }
       try {
         const input = buildInput();
         return {
           status: "ok",
+          markSaved: markInheritanceClean,
           file: buildInheritanceLcalcFile(input, computeInheritance(input), note),
         };
       } catch {
@@ -478,13 +486,12 @@ export function InheritanceCalculator({ active = true }: { active?: boolean }) {
       }
     },
     apply: applyLoadedFile,
-    markSaved: () => markInheritanceClean(),
-    reset: handleReset,
+    reset: () => resetForCase(handleReset),
   });
 
   const handleLoadLcalc = () =>
     runAction("load", async () => {
-      const file = await ipc.loadLcalc();
+      const file = await ipc.loadLcalc("inheritance");
       if (!file) {
         return "불러오기를 취소했습니다.";
       }
@@ -641,7 +648,7 @@ export function InheritanceCalculator({ active = true }: { active?: boolean }) {
           <CardContent className="p-4 pt-0">
             <label className="grid gap-2 text-sm font-medium">
               상속재산 금액 (원)
-              <Input
+              <WonInput
                 inputMode="numeric"
                 placeholder="예: 100,000,000"
                 value={formatWonInput(estateText)}
@@ -665,7 +672,7 @@ export function InheritanceCalculator({ active = true }: { active?: boolean }) {
           <Button onClick={handleCalculate} type="button">
             계산
           </Button>
-          <Button onClick={handleReset} variant="outline" type="button">
+          <Button onClick={() => resetManually(handleReset)} variant="outline" type="button">
             초기화
           </Button>
         </div>

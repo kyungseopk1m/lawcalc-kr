@@ -27,22 +27,25 @@ describe("formatWonInput", () => {
     expect(formatWonInput("1,00,00,00")).toBe("1,000,000");
   });
 
-  it("음수 부호는 제거되어 양수처럼 처리", () => {
-    expect(formatWonInput("-1000")).toBe("1,000");
+  it.each([
+    "-1000",
+    "천만원",
+    "10만",
+    "1.5억",
+    "100won",
+    "1e5",
+    "1 2",
+    "1.2.3",
+    "9007199254740993",
+  ])("잘못된 원문 %s 유지, 계산 시 거부", (raw) => {
+    expect(formatWonInput(raw)).toBe(raw);
+    expect(parseWonText(raw)).toBe(raw);
+    expect(() => parseWonAmount(raw, 999)).toThrow(/금액/);
   });
 
   it("소수점 이하는 버린다 (정수부만 사용)", () => {
     // 이전에는 소수점만 지워 "1000.5" 가 10,005 로 읽혔다 (자릿수가 붙어 10배).
     expect(formatWonInput("1000.5")).toBe("1,000");
-  });
-
-  it("한자/한글 등 비 digit 은 제거", () => {
-    expect(formatWonInput("천만원")).toBe("");
-    expect(formatWonInput("10만")).toBe("10");
-  });
-
-  it("영문은 제거", () => {
-    expect(formatWonInput("100won")).toBe("100");
   });
 
   it("1조 이상 매우 큰 수도 콤마 표기", () => {
@@ -86,8 +89,8 @@ describe("parseWonAmount", () => {
     expect(parseWonAmount("1,000,000")).toBe(1_000_000);
   });
 
-  it("음수 부호 제거 후 양수로 변환", () => {
-    expect(parseWonAmount("-500")).toBe(500);
+  it("정확하게 표현할 수 있는 정수 최댓값까지 허용", () => {
+    expect(parseWonAmount("9,007,199,254,740,991원")).toBe(Number.MAX_SAFE_INTEGER);
   });
 
   it("leading-zero 는 Number 변환 시 제거", () => {

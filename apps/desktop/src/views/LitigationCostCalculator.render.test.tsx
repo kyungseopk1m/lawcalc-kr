@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { computeLitigationCost, type LitigationCostInput } from "@lawcalc-kr/core-engine";
+import { hasUnsavedLcalcChangesNow } from "../lib/lcalc-dirty-state";
+import { applyCaseCalculations, collectCaseCalculations } from "../lib/case-file";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-import { LitigationCostCalculator } from "./LitigationCostCalculator";
+import { LitigationCostCalculator, buildLcalcFile } from "./LitigationCostCalculator";
 
 /**
  * 소송비용 탭의 DOM 렌더 테스트.
@@ -307,4 +310,122 @@ describe("인지 환급액·소장 보정 패널 (실측 소가 1억)", () => {
     fireEvent.change(screen.getByLabelText("접수일"), { target: { value: "2013-10-01" } });
     expect(screen.getByText(/소장 인지액 455,000 − 신청서 인지액 91,000 = 364,000원/)).toBeTruthy();
   });
+});
+
+it("항목별 접수일을 보존하고 사용자가 날짜를 바꿀 때만 통일한다", () => {
+  const input: LitigationCostInput = {
+    stampDuty: {
+      caseValue: 3000000,
+      caseType: "civilMediation",
+      appealsLevel: "firstInstance",
+      filingDate: "2011-07-27",
+    },
+    deliveryFee: { caseType: "civilMediation", partyCount: 2 },
+    lawyerFee: { caseType: "civilMediation", caseValue: 3000000, discounts: [] },
+    distribution: { mode: "equal", partyCount: 2 },
+  };
+  const file = buildLcalcFile(input, computeLitigationCost(input), "");
+  render(<LitigationCostCalculator />);
+  act(() => {
+    applyCaseCalculations({ "litigation-cost": file });
+  });
+  const collect = () => {
+    const result = collectCaseCalculations().calculations["litigation-cost"];
+    if (result?.kind !== "litigation-cost") throw new Error("소송비용 저장 실패");
+    return result.payload.input;
+  };
+  const loaded = collect();
+  expect(loaded.stampDuty.filingDate).toBe("2011-07-27");
+  expect(loaded.deliveryFee.filingDate).toBeUndefined();
+  expect(loaded.lawyerFee.filingDate).toBeUndefined();
+  expect(screen.getByText(/항목별 접수일/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("접수일"), { target: { value: "2025-01-03" } });
+  const edited = collect();
+  expect(edited.stampDuty.filingDate).toBe("2025-01-03");
+  expect(edited.deliveryFee.filingDate).toBe("2025-01-03");
+  expect(edited.lawyerFee.filingDate).toBe("2025-01-03");
+});
+
+it.each([
+  ["rehabilitationIndividual", "creditorCount", 7],
+  ["executionAssetInquiry", "extraCount", 3],
+  ["familyRuiPetition", "customCount", 9],
+] as const)("사건 파일의 %s 송달료 입력을 복원한다", (caseType, key, count) => {
+  const input: LitigationCostInput = {
+    stampDuty: { caseValue: 3000000, caseType, appealsLevel: "firstInstance" },
+    deliveryFee: {
+      caseType,
+      partyCount: 2,
+      [key]: count,
+      filingDate: "2025-01-01",
+      perDeliveryUnitPriceWon: 4200,
+    },
+    lawyerFee: { caseType, caseValue: 3000000, discounts: [], filingDate: "2024-01-01" },
+    distribution: { mode: "equal", partyCount: 2 },
+  };
+  const file = buildLcalcFile(input, computeLitigationCost(input), "");
+  render(<LitigationCostCalculator />);
+  act(() => {
+    applyCaseCalculations({ "litigation-cost": file });
+  });
+  const loaded = collectCaseCalculations().calculations["litigation-cost"];
+  if (loaded?.kind !== "litigation-cost") throw new Error("소송비용 저장 실패");
+  expect(loaded.payload.input.deliveryFee[key]).toBe(count);
+  expect(loaded.payload.input.deliveryFee.perDeliveryUnitPriceWon).toBe(4200);
+  expect(loaded.payload.input.deliveryFee.filingDate).toBe("2025-01-01");
+  expect(loaded.payload.input.lawyerFee.filingDate).toBe("2024-01-01");
+  expect(screen.queryByText("인지대 접수일을 모두 적용")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "초기화" }));
+  expect(screen.queryByText(/항목별 접수일/)).toBeNull();
+  expect(collectCaseCalculations().included).toEqual([]);
+});
+
+it("자정이 지나 초기화한 소송비용 탭은 사건 파일에서 제외한다", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 59));
+    render(<LitigationCostCalculator />);
+    fireEvent.change(caseValueInput(), { target: { value: "2222222" } });
+    vi.setSystemTime(new Date(2027, 0, 1, 0, 1));
+    fireEvent.click(screen.getByRole("button", { name: "초기화" }));
+    expect(collectCaseCalculations().included).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("세 접수일이 달라도 재심 표시와 지급보수액을 유지하고 명시적으로 날짜를 통일한다", () => {
+  const caseType = "civilFirstInstanceSingle";
+  const input: LitigationCostInput = {
+    stampDuty: {
+      caseValue: 3000000,
+      caseType,
+      appealsLevel: "firstInstance",
+      filingDate: "2025-01-01",
+      isRetrial: true,
+    },
+    deliveryFee: { caseType, partyCount: 2, filingDate: "2024-01-01" },
+    lawyerFee: {
+      caseType,
+      caseValue: 3000000,
+      discounts: [],
+      agreedFeeWon: 700000,
+      filingDate: "2023-01-01",
+    },
+    distribution: { mode: "equal", partyCount: 2 },
+  };
+  const file = buildLcalcFile(input, computeLitigationCost(input), "");
+  render(<LitigationCostCalculator />);
+  act(() => {
+    applyCaseCalculations({ "litigation-cost": file });
+  });
+  expect(hasUnsavedLcalcChangesNow("litigation-cost")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "인지대 접수일을 모두 적용" }));
+  const saved = collectCaseCalculations().calculations["litigation-cost"];
+  if (saved?.kind !== "litigation-cost") throw new Error("저장 실패");
+  expect(saved.payload.input.stampDuty.isRetrial).toBe(true);
+  expect(saved.payload.input.lawyerFee.agreedFeeWon).toBe(700000);
+  expect(saved.payload.input.deliveryFee.filingDate).toBe("2025-01-01");
+  expect(saved.payload.input.lawyerFee.filingDate).toBe("2025-01-01");
+  expect(hasUnsavedLcalcChangesNow("litigation-cost")).toBe(true);
 });

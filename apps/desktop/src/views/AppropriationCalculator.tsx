@@ -11,7 +11,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 
 import {
   STANDARD_DISCLAIMER,
@@ -30,7 +30,7 @@ import { ResultFreshnessNotice } from "../components/result/ResultFreshnessNotic
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Notice } from "../components/ui/notice";
-import { Input } from "../components/ui/input";
+import { Input, WonInput } from "../components/ui/input";
 import { Select } from "../components/ui/select";
 import { useFormShortcuts } from "../hooks/use-form-shortcuts";
 import { useResultFingerprint } from "../hooks/use-result-fingerprint";
@@ -42,7 +42,11 @@ import {
   type LcalcAppropriationPayload,
   type LcalcFile,
 } from "../lib/ipc";
-import { createLcalcDirtySnapshot, useLcalcDirtyTracker } from "../lib/lcalc-dirty-state";
+import {
+  createLcalcDirtySnapshot,
+  useCaseBaseline,
+  useLcalcDirtyTracker,
+} from "../lib/lcalc-dirty-state";
 import { CURRENT_LCALC_SCHEMA_VERSION, migrateLcalcFile } from "../lib/lcalc-migrations";
 import { parseLoadedAppropriationLcalcInput, validateLcalcEnvelope } from "../lib/lcalc-validation";
 import { HelpText } from "../components/form/HelpText";
@@ -118,8 +122,14 @@ function emptyTarget(claimId = ""): TargetInputState {
 
 /** "12.5" → 0.125. 부동소수 잡음(0.07 / 100 등)을 10자리에서 끊는다. */
 function parsePercentText(text: string | undefined): number {
-  const value = Number((text ?? "").replace(/,/g, "").trim());
-  return Number.isFinite(value) && value > 0 ? Number((value / 100).toFixed(10)) : 0;
+  const raw = text?.trim();
+  if (!raw) return 0;
+  const match = /^(\d+\.?\d*|\.\d+)\s*%?$/.exec(raw);
+  const rate = Number(match?.[1]);
+  const result = Number((rate / 100).toFixed(10));
+  if (!Number.isFinite(rate) || (rate > 0 && result === 0))
+    throw new Error("약정 연이율을 확인해 주세요 (예: 12.5 또는 12.5%).");
+  return result;
 }
 
 function toPaymentInput(payment: PaymentInputState): AppropriationPaymentInput {
@@ -181,7 +191,7 @@ export function buildAppropriationInput(
     const interest = parseWonAmount(claim.interestBalanceText, 0);
     if (interest > 0) base.interestBalance = interest;
     const rankRaw = parseWonText(claim.debtorBenefitRankText);
-    if (rankRaw.length > 0) base.debtorBenefitRank = Number(rankRaw);
+    if (rankRaw.length > 0) base.debtorBenefitRank = parseWonAmount(rankRaw);
     const rate = parsePercentText(claim.interestRateText);
     if (rate > 0) base.interestRate = rate;
     if (claim.interestFrom) base.interestFrom = claim.interestFrom;
@@ -500,17 +510,17 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
   const [loadingAction, setLoadingAction] = useState<ActionName | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  const input = useMemo(
-    () => buildAppropriationInput(claims, payment, undefined, additionalPayments),
-    [claims, payment, additionalPayments],
-  );
+  const buildInput = () => buildAppropriationInput(claims, payment, undefined, additionalPayments);
 
   const dirtySnapshot = useMemo(
     () => buildAppropriationDirtySnapshot({ claims, payment, additionalPayments, note }),
     [claims, payment, additionalPayments, note],
   );
   const markAppropriationClean = useLcalcDirtyTracker("appropriation", dirtySnapshot);
-  const pristineSnapshotRef = useRef(dirtySnapshot);
+  const { pristine, resetForCase, resetManually } = useCaseBaseline(
+    dirtySnapshot,
+    markAppropriationClean,
+  );
   const resultFingerprint = buildAppropriationDirtySnapshot({
     claims,
     payment,
@@ -533,7 +543,7 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
 
   const handleCalculate = () => {
     try {
-      const calculated = computeAppropriation(input);
+      const calculated = computeAppropriation(buildInput());
       setResult(calculated);
       setError(null);
       setToast(null);
@@ -588,7 +598,8 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
     } catch (e) {
       setToast({
         type: "error",
-        message: e instanceof Error ? e.message : "작업 중 알 수 없는 오류가 발생했습니다.",
+        message:
+          e instanceof Error ? e.message : "작업을 마치지 못했습니다. 잠시 후 다시 시도해 주세요.",
       });
     } finally {
       setLoadingAction(null);
@@ -618,7 +629,7 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
   const handleSaveLcalc = () =>
     runAction("save", async () => {
       if (!result || resultStale) throw new Error("계산 후 .lcalc 파일을 저장해 주세요.");
-      const path = await ipc.saveLcalc(buildAppropriationLcalcFile(input, result, note));
+      const path = await ipc.saveLcalc(buildAppropriationLcalcFile(buildInput(), result, note));
       if (path) {
         markAppropriationClean();
       }
@@ -652,12 +663,14 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
 
   useCaseSlot("appropriation", {
     collect: () => {
-      if (dirtySnapshot === pristineSnapshotRef.current) {
-        return { status: "pristine" };
+      if (pristine()) {
+        return { status: "pristine", markSaved: markAppropriationClean };
       }
       try {
+        const input = buildInput();
         return {
           status: "ok",
+          markSaved: markAppropriationClean,
           file: buildAppropriationLcalcFile(input, computeAppropriation(input), note),
         };
       } catch {
@@ -665,13 +678,12 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
       }
     },
     apply: applyLoadedFile,
-    markSaved: () => markAppropriationClean(),
-    reset: handleReset,
+    reset: () => resetForCase(handleReset),
   });
 
   const handleLoadLcalc = () =>
     runAction("load", async () => {
-      const file = await ipc.loadLcalc();
+      const file = await ipc.loadLcalc("appropriation");
       if (!file) return "불러오기를 취소했습니다.";
 
       applyLoadedFile(file);
@@ -683,7 +695,7 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
       void handleSaveLcalc();
     },
     onCalculate: handleCalculate,
-    onReset: handleReset,
+    onReset: () => resetManually(handleReset),
     enabled: active,
   });
 
@@ -733,7 +745,7 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
                 <div className="grid grid-cols-3 gap-2">
                   <div className="grid gap-1 text-xs">
                     <label htmlFor={`claim-${claim.uid}-cost`}>비용 잔액</label>
-                    <Input
+                    <WonInput
                       id={`claim-${claim.uid}-cost`}
                       className="tabular-nums"
                       inputMode="numeric"
@@ -746,7 +758,7 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
                   </div>
                   <div className="grid gap-1 text-xs">
                     <label htmlFor={`claim-${claim.uid}-interest`}>이자 잔액</label>
-                    <Input
+                    <WonInput
                       id={`claim-${claim.uid}-interest`}
                       className="tabular-nums"
                       inputMode="numeric"
@@ -761,7 +773,7 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
                   </div>
                   <div className="grid gap-1 text-xs">
                     <label htmlFor={`claim-${claim.uid}-principal`}>원본 잔액</label>
-                    <Input
+                    <WonInput
                       id={`claim-${claim.uid}-principal`}
                       className="tabular-nums"
                       inputMode="numeric"
@@ -837,7 +849,7 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
                     </label>
                     <label className="grid gap-1 text-xs">
                       사전공제한 선이자 (제3조)
-                      <Input
+                      <WonInput
                         inputMode="numeric"
                         placeholder="없으면 비움"
                         value={formatWonInput(claim.prepaidText ?? "")}
@@ -916,7 +928,7 @@ export function AppropriationCalculator({ active = true }: { active?: boolean })
             <Button onClick={handleCalculate} type="button">
               계산
             </Button>
-            <Button onClick={handleReset} variant="outline" type="button">
+            <Button onClick={() => resetManually(handleReset)} variant="outline" type="button">
               초기화
             </Button>
           </div>
@@ -1144,7 +1156,7 @@ function PaymentFields({
     <>
       <label className="grid gap-2 text-sm font-medium">
         변제 금액
-        <Input
+        <WonInput
           inputMode="numeric"
           placeholder="예: 500,000"
           value={formatWonInput(value.amountText)}
@@ -1221,7 +1233,7 @@ function PaymentFields({
                   </option>
                 ))}
               </Select>
-              <Input
+              <WonInput
                 inputMode="numeric"
                 placeholder="금액"
                 value={formatWonInput(target.amountText)}

@@ -6,7 +6,6 @@ import {
   applyCaseCalculations,
   buildCaseLcalcFile,
   collectCaseCalculations,
-  markCaseCalculationsSaved,
   registerCaseSlot,
 } from "./case-file";
 import type { LcalcFile } from "./ipc";
@@ -145,27 +144,34 @@ describe("case slot registry", () => {
     const interestFile = buildInterestFile();
     const appliedFiles: LcalcFile[] = [];
     let savedCount = 0;
+    let resetSavedCount = 0;
 
     const unregisterInterest = registerCaseSlot("interest", {
-      collect: () => ({ status: "ok", file: interestFile }),
+      collect: () => ({
+        status: "ok",
+        file: interestFile,
+        markSaved: () => {
+          savedCount += 1;
+        },
+      }),
       apply: (file) => {
         appliedFiles.push(file);
-      },
-      markSaved: () => {
-        savedCount += 1;
       },
       reset: () => undefined,
     });
     const unregisterInheritance = registerCaseSlot("inheritance", {
-      collect: () => ({ status: "pristine" }),
+      collect: () => ({
+        status: "pristine",
+        markSaved: () => {
+          resetSavedCount += 1;
+        },
+      }),
       apply: () => undefined,
-      markSaved: () => undefined,
       reset: () => undefined,
     });
     const unregisterAppropriation = registerCaseSlot("appropriation", {
       collect: () => ({ status: "invalid" }),
       apply: () => undefined,
-      markSaved: () => undefined,
       reset: () => undefined,
     });
 
@@ -179,7 +185,9 @@ describe("case slot registry", () => {
       expect(applied).toEqual(["interest"]);
       expect(appliedFiles).toEqual([interestFile]);
 
-      markCaseCalculationsSaved(collected.included);
+      expect(resetSavedCount).toBe(0);
+      collected.markSaved();
+      expect(resetSavedCount).toBe(1);
       expect(savedCount).toBe(1);
     } finally {
       unregisterInterest();
@@ -199,7 +207,6 @@ describe("case slot registry", () => {
       apply: () => {
         interestApplied += 1;
       },
-      markSaved: () => undefined,
       reset: () => undefined,
     });
     const unregisterLitigation = registerCaseSlot("litigation-cost", {
@@ -207,7 +214,6 @@ describe("case slot registry", () => {
       apply: () => {
         litigationApplied += 1;
       },
-      markSaved: () => undefined,
       reset: () => {
         litigationReset += 1;
       },

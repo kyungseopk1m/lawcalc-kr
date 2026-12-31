@@ -10,7 +10,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   STANDARD_DISCLAIMER,
@@ -56,14 +56,18 @@ import { ResultFreshnessNotice } from "../components/result/ResultFreshnessNotic
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Notice } from "../components/ui/notice";
-import { Input } from "../components/ui/input";
+import { Input, WonInput } from "../components/ui/input";
 import { Select } from "../components/ui/select";
 import { useFormShortcuts } from "../hooks/use-form-shortcuts";
 import { useResultFingerprint } from "../hooks/use-result-fingerprint";
 import { useCaseSlot } from "../lib/case-file";
-import { formatWon, formatWonInput, parseWonText } from "../lib/format-won";
+import { formatWon, formatWonInput, parseWonText, wonInputError } from "../lib/format-won";
 import { ipc, type LcalcFile, type LcalcLitigationCostPayload } from "../lib/ipc";
-import { createLcalcDirtySnapshot, useLcalcDirtyTracker } from "../lib/lcalc-dirty-state";
+import {
+  createLcalcDirtySnapshot,
+  useCaseBaseline,
+  useLcalcDirtyTracker,
+} from "../lib/lcalc-dirty-state";
 import { CURRENT_LCALC_SCHEMA_VERSION, migrateLcalcFile } from "../lib/lcalc-migrations";
 import { FieldError, parseNumberText, type ParsedNumber } from "../lib/parse-number";
 import {
@@ -93,6 +97,8 @@ function formatComputedAt(value: string): string {
 
 /** 소가 칸. 읽지 못한 값이나 빈칸을 0원으로 바꾸면 인지대가 조용히 0원이 된다. */
 function caseValueParsed(text: string): ParsedNumber {
+  const error = wonInputError(text);
+  if (error) return { error };
   const parsed = parseNumberText(text, { integer: true, min: 0 });
   return parsed.error === undefined && parsed.value === undefined
     ? { error: "소가를 입력하세요." }
@@ -133,7 +139,10 @@ const PROPORTIONAL_SEPARATOR = /(?:,\s+|\s+|\/)+/;
 export function proportionalValuesError(value: string): string | undefined {
   const tokens = value.split(PROPORTIONAL_SEPARATOR).filter((part) => part.length > 0);
   const unreadable = tokens.filter(
-    (part) => !PROPORTIONAL_VALUE_TOKEN.test(part) || Number(part.replaceAll(",", "")) === 0,
+    (part) =>
+      !PROPORTIONAL_VALUE_TOKEN.test(part) ||
+      wonInputError(part) !== undefined ||
+      Number(part.replaceAll(",", "")) === 0,
   );
   if (unreadable.length > 0) return `읽지 못한 값이 있습니다: ${unreadable.join(", ")}`;
   if (tokens.length === 0) return "당사자별 소가를 하나 이상 입력하세요.";
@@ -150,7 +159,7 @@ export function parseProportionalValues(value: string): number[] {
     .split(PROPORTIONAL_SEPARATOR)
     .filter((part) => PROPORTIONAL_VALUE_TOKEN.test(part))
     .map((part) => Number(part.replaceAll(",", "")))
-    .filter((n) => Number.isInteger(n) && n > 0);
+    .filter((n) => Number.isSafeInteger(n) && n > 0);
 }
 
 /**
@@ -326,7 +335,7 @@ function formatLitigationCostForClipboard(result: LitigationCostResult): string 
   ].join("\n");
 }
 
-function buildLcalcFile(
+export function buildLcalcFile(
   input: LitigationCostInput,
   result: LitigationCostResult,
   note: string,
@@ -366,7 +375,12 @@ function buildLcalcFile(
 }
 
 function buildDirtySnapshot(input: LitigationCostInput, note: string) {
-  return createLcalcDirtySnapshot({ input, note });
+  // 파일 파서와 화면 빌더가 필드를 추가하는 순서는 입력값과 무관하다.
+  return JSON.stringify({ input, note }, (_key, value: unknown): unknown =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+      : value,
+  );
 }
 
 const caseTypeOptions = listCaseTypes();
@@ -396,8 +410,17 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
   // 확장 사건구분 전용 입력. 산식 kind 가 요구할 때만 화면에 뜬다.
   const [creditorCountText, setCreditorCountText] = useState("0");
   const [inquiredInstitutionsText, setInquiredInstitutionsText] = useState("0");
+  const [unitPrice, setUnitPrice] = useState<number>();
+  const [retrial, setRetrial] = useState<boolean>();
   const [deliveryCountText, setDeliveryCountText] = useState("");
-  const [filingDate, setFilingDate] = useState(todayIso());
+  // 과거 파일은 세 항목의 접수일이 다르거나 일부만 비어 있을 수 있다.
+  // 파일에 없던 날짜를 채우면 적용 단가나 계산 가능 여부까지 바뀐다.
+  const [filingDate, setFilingDate] = useState(todayIso);
+  const [separateDates, setSeparateDates] = useState<{ delivery: string; lawyer: string } | null>(
+    null,
+  );
+  const deliveryDate = separateDates?.delivery ?? filingDate;
+  const lawyerDate = separateDates?.lawyer ?? filingDate;
   const [isElectronicFiling, setIsElectronicFiling] = useState(false);
   const [isSettlement, setIsSettlement] = useState(false);
   const [provisionalMeasureType, setProvisionalMeasureType] = useState<
@@ -480,8 +503,9 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
     }
 
     const base: LitigationCostInput = {
-      stampDuty,
+      stampDuty: retrial === undefined ? stampDuty : { ...stampDuty, isRetrial: retrial },
       deliveryFee: {
+        ...(unitPrice === undefined ? {} : { perDeliveryUnitPriceWon: unitPrice }),
         caseType,
         partyCount,
         ...(deliveryFormula.kind === "baseCountPlusCreditorMultiple"
@@ -510,13 +534,13 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
         ...(caseType === "provisionalMeasureCollegial" || caseType === "provisionalMeasureSingle"
           ? { provisionalMeasureType }
           : {}),
-        ...(filingDate ? { filingDate } : {}),
+        ...(deliveryDate ? { filingDate: deliveryDate } : {}),
       },
       lawyerFee: {
         caseValue: lawyerCaseValue,
         caseType,
         discounts,
-        ...(filingDate ? { filingDate } : {}),
+        ...(lawyerDate ? { filingDate: lawyerDate } : {}),
         ...(lawyerFeeAppliesNow && koreaLegalAidAgreedFeeText.trim()
           ? { koreaLegalAidAgreedFeeWon: parseNonNegativeInteger(koreaLegalAidAgreedFeeText, 0) }
           : {}),
@@ -554,6 +578,10 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
     distributionMode,
     inquiredInstitutionsText,
     filingDate,
+    deliveryDate,
+    lawyerDate,
+    unitPrice,
+    retrial,
     isElectronicFiling,
     isSettlement,
     koreaLegalAidAgreedFeeText,
@@ -580,9 +608,13 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
   const isInterlocutoryAppealCase = caseType === "civilInterlocutoryAppeal";
   // 구파일 플래그도 지급명령과 같은 배타 규칙을 받는다 (1심 고정, 화해 배타).
   const paymentOrderApplies = isPaymentOrderCase || (legacyPaymentOrder && !isProvisionalCase);
-  const dirtySnapshot = useMemo(() => buildDirtySnapshot(input, note), [input, note]);
-  const markLitigationCostClean = useLcalcDirtyTracker("litigation-cost", dirtySnapshot);
-  const pristineSnapshotRef = useRef(dirtySnapshot);
+  const appealEnabled =
+    appealsLevel !== "firstInstance" &&
+    !isProvisionalCase &&
+    !paymentOrderApplies &&
+    !isMediationCase &&
+    caseValueBasis === "amount" &&
+    stampDutyApplies;
 
   const applyInput = (loaded: LitigationCostInput) => {
     setCaseType(loaded.stampDuty.caseType);
@@ -593,12 +625,16 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
       loaded.stampDuty.appealsLevel === "firstInstance" ? "" : String(loaded.stampDuty.caseValue),
     );
     setPartyCountText(String(loaded.deliveryFee.partyCount));
-    setFilingDate(
-      loaded.stampDuty.filingDate ??
-        loaded.deliveryFee.filingDate ??
-        loaded.lawyerFee.filingDate ??
-        todayIso(),
-    );
+    setCreditorCountText(String(loaded.deliveryFee.creditorCount ?? 0));
+    setInquiredInstitutionsText(String(loaded.deliveryFee.extraCount ?? 0));
+    setDeliveryCountText(String(loaded.deliveryFee.customCount ?? ""));
+    setUnitPrice(loaded.deliveryFee.perDeliveryUnitPriceWon);
+    setRetrial(loaded.stampDuty.isRetrial);
+    const stamp = loaded.stampDuty.filingDate ?? "";
+    const delivery = loaded.deliveryFee.filingDate ?? "";
+    const lawyer = loaded.lawyerFee.filingDate ?? "";
+    setFilingDate(stamp);
+    setSeparateDates(delivery === stamp && lawyer === stamp ? null : { delivery, lawyer });
     setIsElectronicFiling(Boolean(loaded.stampDuty.isElectronicFiling));
     setIsSettlement(Boolean(loaded.stampDuty.isSettlement));
     setLegacyPaymentOrder(hasLegacyPaymentOrderFlag(loaded.stampDuty));
@@ -654,7 +690,8 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
     } catch (e) {
       setToast({
         type: "error",
-        message: e instanceof Error ? e.message : "작업 중 알 수 없는 오류가 발생했습니다.",
+        message:
+          e instanceof Error ? e.message : "작업을 마치지 못했습니다. 잠시 후 다시 시도해 주세요.",
       });
     } finally {
       setLoadingAction(null);
@@ -691,9 +728,27 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
       ? [["직접 배율", parseNumberText(customRateText)] as const]
       : []),
   ];
+  for (const [label, text, active] of [
+    ["항소·상고 불복 범위", appealValueText, appealEnabled],
+    ["원신청서 인지액", underlyingStampDutyText, isInterlocutoryAppealCase],
+    ["지급보수액", agreedFeeText, lawyerFeeApplies],
+    ["대한법률구조공단 약정보수액", koreaLegalAidAgreedFeeText, lawyerFeeApplies],
+  ] as const) {
+    const error = active && wonInputError(text);
+    if (error) numberFields.push([label, { error }]);
+  }
   const numberFieldError = numberFields
     .flatMap(([label, parsed]) => (parsed.error === undefined ? [] : [`${label}: ${parsed.error}`]))
     .join(" ");
+  // 숫자 변환 실패 시 화면 표시용 기본값이 이전 입력과 같아도 파일 교체를 경고한다.
+  const dirtySnapshot = numberFieldError
+    ? createLcalcDirtySnapshot({ input, note, numberFieldError })
+    : buildDirtySnapshot(input, note);
+  const markLitigationCostClean = useLcalcDirtyTracker("litigation-cost", dirtySnapshot);
+  const { pristine, resetForCase, resetManually } = useCaseBaseline(
+    dirtySnapshot,
+    markLitigationCostClean,
+  );
   const resultFingerprint = createLcalcDirtySnapshot({ input, numberFieldError });
   const {
     value: result,
@@ -742,7 +797,13 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
     setAppealValueText("");
     setUnderlyingStampDutyText("");
     setPartyCountText("2");
+    setCreditorCountText("0");
+    setInquiredInstitutionsText("0");
+    setDeliveryCountText("");
+    setUnitPrice(undefined);
+    setRetrial(undefined);
     setFilingDate(todayIso());
+    setSeparateDates(null);
     setIsElectronicFiling(false);
     setIsSettlement(false);
     setProvisionalMeasureType("general");
@@ -807,7 +868,7 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
       void handleSaveLcalc();
     },
     onCalculate: handleCalculate,
-    onReset: handleReset,
+    onReset: () => resetManually(handleReset),
     enabled: active,
   });
 
@@ -830,24 +891,27 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
 
   useCaseSlot("litigation-cost", {
     collect: () => {
-      if (dirtySnapshot === pristineSnapshotRef.current) {
-        return { status: "pristine" };
+      if (pristine()) {
+        return { status: "pristine", markSaved: markLitigationCostClean };
       }
       if (numberFieldError) return { status: "invalid" };
       try {
-        return { status: "ok", file: buildLcalcFile(input, computeLitigationCost(input), note) };
+        return {
+          status: "ok",
+          markSaved: markLitigationCostClean,
+          file: buildLcalcFile(input, computeLitigationCost(input), note),
+        };
       } catch {
         return { status: "invalid" };
       }
     },
     apply: applyLoadedFile,
-    markSaved: () => markLitigationCostClean(),
-    reset: handleReset,
+    reset: () => resetForCase(handleReset),
   });
 
   const handleLoadLcalc = () =>
     runAction("load", async () => {
-      const file = await ipc.loadLcalc();
+      const file = await ipc.loadLcalc("litigation-cost");
       if (!file) return "불러오기를 취소했습니다.";
 
       applyLoadedFile(file);
@@ -917,7 +981,7 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-2 text-sm font-medium">
                 소가
-                <Input
+                <WonInput
                   value={formatWonInput(caseValueText)}
                   inputMode="numeric"
                   placeholder="예: 30,000,000"
@@ -999,7 +1063,7 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
               </label>
             ) : null}
             <DeliveryCodePanel
-              filingDate={filingDate}
+              filingDate={deliveryDate}
               onApply={(next) => {
                 setCaseType(next.caseType);
                 setLegacyPaymentOrder(false);
@@ -1045,20 +1109,11 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
               </label>
               <label className="grid gap-2 text-sm font-medium">
                 항소·상고 불복 범위
-                <Input
+                <WonInput
                   value={formatWonInput(appealValueText)}
                   inputMode="numeric"
                   placeholder="비워 두면 소가와 동일"
-                  disabled={
-                    appealsLevel === "firstInstance" ||
-                    isProvisionalCase ||
-                    paymentOrderApplies ||
-                    isMediationCase ||
-                    // 간주 소가는 엔진이 소가를 통째로 대체하므로 불복 범위를 고쳐도 결과가
-                    // 바뀌지 않는다. 편집 가능한 채로 두면 반영된다고 믿게 된다.
-                    caseValueBasis !== "amount" ||
-                    !stampDutyApplies
-                  }
+                  disabled={!appealEnabled}
                   onChange={(e) => setAppealValueText(parseWonText(e.target.value))}
                 />
               </label>
@@ -1066,7 +1121,7 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
             {isInterlocutoryAppealCase ? (
               <label className="grid gap-2 text-sm font-medium">
                 원신청서 인지액 (인지법 제11조 제1항)
-                <Input
+                <WonInput
                   value={formatWonInput(underlyingStampDutyText)}
                   inputMode="numeric"
                   placeholder="비워 두면 제11조 제2항 정액 2,000원"
@@ -1099,9 +1154,40 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
               <Input
                 type="date"
                 value={filingDate}
-                onChange={(e) => setFilingDate(e.target.value)}
+                onChange={(e) => {
+                  setFilingDate(e.target.value);
+                  setSeparateDates(null);
+                }}
               />
             </label>
+            {unitPrice !== undefined && (
+              <Notice tone="info">
+                파일에 저장된 송달료 단가 {formatWon(unitPrice)}을 적용합니다.
+                <Button type="button" variant="outline" onClick={() => setUnitPrice(undefined)}>
+                  기본 단가 사용
+                </Button>
+              </Notice>
+            )}
+            {retrial && (
+              <Notice tone="info">
+                파일에 재심 사건으로 표시되어 있습니다.
+                <Button type="button" variant="outline" onClick={() => setRetrial(undefined)}>
+                  재심 표시 해제
+                </Button>
+              </Notice>
+            )}
+            {separateDates && (
+              <Notice tone="info">
+                파일에 저장된 항목별 접수일이 다릅니다. 인지대는 {filingDate || "미지정"}, 송달료는{" "}
+                {deliveryDate || "미지정"}, 변호사보수는 {lawyerDate || "미지정"}입니다. 접수일을
+                바꾸면 세 항목에 같은 날짜가 적용됩니다.
+                {filingDate && (
+                  <Button variant="outline" type="button" onClick={() => setSeparateDates(null)}>
+                    인지대 접수일을 모두 적용
+                  </Button>
+                )}
+              </Notice>
+            )}
             <div className="grid gap-2 text-sm">
               <label className="flex items-center gap-2">
                 <input
@@ -1163,7 +1249,7 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
             <fieldset disabled={!lawyerFeeApplies} className="grid gap-3 disabled:opacity-60">
               <label className="grid gap-2 font-medium">
                 지급보수액 (실제 약정보수, 제3조 제1항)
-                <Input
+                <WonInput
                   aria-label="지급보수액"
                   placeholder="예: 3,000,000 (미입력 시 별표 상한액)"
                   value={formatWonInput(agreedFeeText)}
@@ -1225,7 +1311,7 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
                 />
                 대한법률구조공단 기준 적용
               </label>
-              <Input
+              <WonInput
                 aria-label="대한법률구조공단 약정보수액"
                 placeholder="대한법률구조공단 약정보수액 (선택)"
                 value={formatWonInput(koreaLegalAidAgreedFeeText)}
@@ -1329,7 +1415,7 @@ export function LitigationCostCalculator({ active = true }: { active?: boolean }
           <Button onClick={handleCalculate} type="button">
             계산
           </Button>
-          <Button onClick={handleReset} variant="outline" type="button">
+          <Button onClick={() => resetManually(handleReset)} variant="outline" type="button">
             초기화
           </Button>
         </div>

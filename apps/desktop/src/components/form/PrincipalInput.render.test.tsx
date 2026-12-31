@@ -36,12 +36,13 @@ describe("PrincipalInput", () => {
     expect(last).toBe(1_000_000);
   });
 
-  it("한글 단위는 1원으로 바꾸지 않고 글자를 남긴 채 오류를 띄운다", () => {
+  it("단위나 정수부가 없는 소수는 글자를 남긴 채 오류를 띄운다", () => {
     render(<Harness />);
-    for (const text of ["1억", "5천만원", "1.5억"]) {
+    for (const text of ["1억", "5천만원", "1.5억", ".", ".5", "원"]) {
       fireEvent.change(field(), { target: { value: text } });
       expect(field().value).toBe(text);
       expect(last).toBe(0);
+      expect(field().hasAttribute("aria-description")).toBe(false);
       expect(screen.getByText(/억·만 같은 단위는 쓸 수 없습니다/)).toBeTruthy();
     }
   });
@@ -52,6 +53,18 @@ describe("PrincipalInput", () => {
     fireEvent.click(screen.getByRole("button", { name: "불러오기" }));
     expect(field().value).toBe("5,000");
     expect(screen.queryByText(/억·만 같은 단위/)).toBeNull();
+  });
+
+  it("소수점을 한 글자씩 입력해도 뒤의 숫자가 정수에 붙지 않는다", () => {
+    render(<Harness />);
+    fireEvent.focus(field());
+    for (const key of "1.50") {
+      fireEvent.change(field(), { target: { value: field().value + key } });
+      expect(last).toBe(1);
+    }
+    expect(field().value).toBe("1.50");
+    fireEvent.blur(field());
+    expect(field().value).toBe("1");
   });
 
   it("끝의 원과 소수부는 받는다", () => {

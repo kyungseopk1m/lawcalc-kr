@@ -13,7 +13,7 @@ const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 // 두고 Issues 는 GitHub 를 쓰는 사람용 대안으로 남긴다.
 const CONTACT_EMAIL = "kks0919@kakao.com";
 const CONTACT_MAILTO = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
-  "[LawCalc Korea] 버그·기능 제보",
+  "[LawCalc Korea] 오류 신고·기능 제안",
 )}`;
 
 const FOCUSABLE_SELECTOR =
@@ -120,9 +120,9 @@ export function InfoDialog({ open, onClose, onCheckUpdate }: InfoDialogProps) {
               소개
             </h3>
             <p className="text-muted-foreground">
-              이자, 상속분, 소송비용, 변제충당, 손해배상, 기간·불변기한 계산과 송달 효력·서류
-              인지액·관할·우편번호 같은 실무 도구를 로컬에서 쓰는 데스크톱 워크벤치입니다. 입력값과
-              결과는 내 컴퓨터에만 저장됩니다.
+              이자, 상속분, 소송비용, 변제충당, 손해배상, 기간과 불변기한을 계산합니다. 도구
+              탭에서는 송달 효력, 서류별 인지액, 관할법원, 우편번호 등을 확인할 수 있습니다.
+              입력값과 계산 결과는 내 컴퓨터에만 저장됩니다.
             </p>
           </section>
 
@@ -140,14 +140,14 @@ export function InfoDialog({ open, onClose, onCheckUpdate }: InfoDialogProps) {
               라이선스
             </h3>
             <p className="text-muted-foreground">
-              GNU Affero General Public License v3.0 (이상). 자세한 내용은 LICENSE 파일을
-              참조하세요.
+              GNU Affero General Public License v3.0 이상을 따릅니다. 자세한 내용은 LICENSE 파일에서
+              확인하세요.
             </p>
           </section>
 
           <section aria-labelledby="info-resources">
             <h3 id="info-resources" className="mb-1 font-medium">
-              리소스
+              관련 링크와 문의
             </h3>
             <ul className="space-y-1 text-muted-foreground">
               <li>
@@ -161,7 +161,7 @@ export function InfoDialog({ open, onClose, onCheckUpdate }: InfoDialogProps) {
                 </a>
               </li>
               <li>
-                버그·기능 제보:{" "}
+                오류 신고·기능 제안:{" "}
                 <a
                   href={CONTACT_MAILTO}
                   onClick={handleExternal(CONTACT_MAILTO)}
@@ -170,8 +170,8 @@ export function InfoDialog({ open, onClose, onCheckUpdate }: InfoDialogProps) {
                   {CONTACT_EMAIL}
                 </a>
                 <span className="block text-xs">
-                  계산이 이상하다고 느끼신 화면과 입력값을 함께 적어주시면 확인이 빠릅니다. GitHub를
-                  쓰신다면{" "}
+                  계산 오류를 알려 주실 때는 어느 화면에서 어떤 값을 입력했고 어떤 결과가 나왔는지
+                  적어 주세요. 당사자 이름과 사건번호는 빼 주세요. GitHub{" "}
                   <a
                     href={ISSUES_URL}
                     onClick={handleExternal(ISSUES_URL)}
@@ -179,7 +179,7 @@ export function InfoDialog({ open, onClose, onCheckUpdate }: InfoDialogProps) {
                   >
                     Issues
                   </a>
-                  에 남기셔도 됩니다.
+                  에 올려도 됩니다.
                 </span>
               </li>
               <li>

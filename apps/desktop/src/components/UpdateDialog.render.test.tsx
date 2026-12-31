@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import type { UpdaterApi, UpdaterState } from "../hooks/useUpdater";
 import { setLcalcDocumentDirty } from "../lib/lcalc-dirty-state";
+import { useFormShortcuts } from "../hooks/use-form-shortcuts";
 import { UpdateDialog } from "./UpdateDialog";
 
 /**
@@ -80,5 +81,67 @@ describe("UpdateDialog 미저장 변경 가드", () => {
     render(<UpdateDialog api={api(available)} />);
     expect(disabled(/지금 업데이트/)).toBe(true);
     act(() => setLcalcDocumentDirty("case-title", false));
+  });
+});
+
+describe("업데이트 창 키보드", () => {
+  it("창 안에서 포커스를 순환하고 닫을 때 원래 칸으로 복귀한다", () => {
+    const control = api(available);
+    const save = vi.fn();
+    const calculate = vi.fn();
+    function Probe({ open }: { open: boolean }) {
+      useFormShortcuts({ onSave: save, onCalculate: calculate });
+      return (
+        <>
+          <input aria-label="테스트 원금" />
+          {open && <UpdateDialog api={control} />}
+        </>
+      );
+    }
+    const view = render(<Probe open={false} />);
+    const field = screen.getByRole("textbox");
+    field.focus();
+    view.rerender(<Probe open />);
+    const dialog = screen.getByRole("dialog");
+    expect(document.activeElement).toBe(dialog);
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    const install = screen.getByRole("button", { name: "지금 업데이트" });
+    expect(document.activeElement).toBe(install);
+    fireEvent.keyDown(install, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getAllByRole("button")[0]);
+    const buttons = screen.getAllByRole("button");
+    expect(fireEvent.keyDown(buttons[0]!, { key: "Tab" })).toBe(false);
+    expect(document.activeElement).toBe(buttons[1]);
+    fireEvent.keyDown(buttons[1]!, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(buttons[0]);
+    fireEvent.keyDown(dialog, { key: "s", ctrlKey: true });
+    fireEvent.keyDown(dialog, { key: "Enter", metaKey: true });
+    expect(save).not.toHaveBeenCalled();
+    expect(calculate).not.toHaveBeenCalled();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(control.dismiss).toHaveBeenCalledOnce();
+    view.rerender(<Probe open={false} />);
+    expect(document.activeElement).toBe(field);
+    fireEvent.keyDown(field, { key: "s", ctrlKey: true });
+    expect(save).toHaveBeenCalledOnce();
+  });
+  it("릴리스 노트와 버튼 사이를 양방향으로 이동한다", () => {
+    render(<UpdateDialog api={api({ status: "available", version: "1.0", notes: "내용" })} />);
+    const first = screen.getAllByRole("button")[0]!;
+    first.focus();
+    fireEvent.keyDown(first, { key: "Tab" });
+    const notes = screen.getByLabelText("릴리스 노트");
+    expect(document.activeElement).toBe(notes);
+    fireEvent.keyDown(notes, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("확인 중에는 Esc로 닫거나 Tab으로 배경에 갈 수 없다", () => {
+    const control = api({ status: "checking" });
+    render(<UpdateDialog api={control} />);
+    const dialog = screen.getByRole("dialog");
+    expect(fireEvent.keyDown(dialog, { key: "Tab" })).toBe(false);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(control.dismiss).not.toHaveBeenCalled();
   });
 });

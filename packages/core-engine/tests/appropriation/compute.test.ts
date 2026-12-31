@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   APPROPRIATION_DATA_VERSION,
@@ -532,6 +532,26 @@ describe("computeAppropriation — 변제일 (payment.paidAt) [APP-3]", () => {
     expect(result.claims[0]?.statutoryRank?.dueReached).toBe(true);
     expect(result.claims[0]?.totalApplied).toBe(50_000);
     expect(result.claims[1]?.totalApplied).toBe(0);
+  });
+
+  it("기준일 생략 시 한국 시간 새해 첫날의 변제기를 당일로 판정한다", () => {
+    vi.stubEnv("TZ", "Asia/Seoul");
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-31T15:01:00Z"));
+      const result = computeAppropriation({
+        claims: [
+          { id: "a", principalBalance: 100, dueAt: "2027-01-01" },
+          { id: "b", principalBalance: 100, dueAt: "2027-01-02" },
+        ],
+        payment: { amount: 200, allocation: { type: "legal" } },
+      });
+      expect(result.computedAt).toBe("2027-01-01");
+      expect(result.claims.map((c) => c.statutoryRank?.dueReached)).toEqual([true, false]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("dueAt 하루 뒤 paidAt 은 미도래", () => {

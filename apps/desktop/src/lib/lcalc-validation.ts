@@ -697,6 +697,14 @@ function parseLitigationCostInput(value: unknown): LitigationCostInput {
             "payload.input.deliveryFee.creditorCount",
           ),
         }),
+    ...(deliveryRecord.extraCount === undefined
+      ? {}
+      : {
+          extraCount: requireNonNegativeNumber(
+            deliveryRecord.extraCount,
+            "payload.input.deliveryFee.extraCount",
+          ),
+        }),
     ...(deliveryRecord.customCount === undefined
       ? {}
       : {
@@ -1304,7 +1312,8 @@ export function validateLcalcEnvelope(file: LcalcFile | UnknownLcalcEnvelope): v
   validateDataVersions(file.dataVersions);
 
   if (file.kind === "interest") {
-    void parseInterestPayload(file);
+    // 사건명이나 다른 탭을 교체하기 전에 이자 입력 전체를 검사한다.
+    void parseLoadedLcalcInput(file as LcalcFile);
     return;
   }
 
@@ -1422,6 +1431,9 @@ export function parseLoadedLcalcInput(file: LcalcFile): ParsedLcalcInput {
     throw new Error(".lcalc 파일에 legalRatePreset 필드가 없어 이율을 확인할 수 없습니다.");
   }
 
+  if (!Number.isSafeInteger(value.principal)) {
+    throw new Error(".lcalc 파일의 principal 필드는 원 단위의 안전한 정수여야 합니다.");
+  }
   const legalRatePreset = value.legalRatePreset;
   const options = parseOptions(value.options);
   const segments = parseSegments(value.segments);

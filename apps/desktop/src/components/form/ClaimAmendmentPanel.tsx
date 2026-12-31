@@ -5,8 +5,8 @@ import {
 } from "@lawcalc-kr/core-engine";
 import { useMemo, useState } from "react";
 
-import { formatWon, formatWonInput, parseWonText } from "../../lib/format-won";
-import { Input } from "../ui/input";
+import { formatWon, formatWonInput, parseWonAmount, parseWonText } from "../../lib/format-won";
+import { WonInput } from "../ui/input";
 import { Select } from "../ui/select";
 
 /**
@@ -35,9 +35,9 @@ export function ClaimAmendmentPanel({
       return computeClaimAmendmentStampDuty({
         caseType,
         appealsLevel: level,
-        beforeCaseValue: Number(parseWonText(beforeText) || "0"),
-        afterCaseValue: Number(parseWonText(afterText) || "0"),
-        ...(beforePaid ? { beforeStampDutyWon: Number(beforePaid) } : {}),
+        beforeCaseValue: parseWonAmount(beforeText),
+        afterCaseValue: parseWonAmount(afterText),
+        ...(beforePaid ? { beforeStampDutyWon: parseWonAmount(beforePaid) } : {}),
         ...(isElectronicFiling ? { isElectronicFiling: true } : {}),
         ...(filingDate ? { filingDate } : {}),
       });
@@ -71,7 +71,7 @@ export function ClaimAmendmentPanel({
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-2 text-sm font-medium">
             변경 전 소가
-            <Input
+            <WonInput
               value={formatWonInput(beforeText)}
               inputMode="numeric"
               onChange={(e) => setBeforeText(parseWonText(e.target.value))}
@@ -79,7 +79,7 @@ export function ClaimAmendmentPanel({
           </label>
           <label className="grid gap-2 text-sm font-medium">
             변경 후 소가
-            <Input
+            <WonInput
               value={formatWonInput(afterText)}
               inputMode="numeric"
               onChange={(e) => setAfterText(parseWonText(e.target.value))}
@@ -88,7 +88,7 @@ export function ClaimAmendmentPanel({
         </div>
         <label className="grid gap-2 text-sm font-medium">
           변경 전 실제 납부 인지액
-          <Input
+          <WonInput
             value={formatWonInput(beforePaidText)}
             inputMode="numeric"
             placeholder="비워 두면 변경 전 소가에서 산출"

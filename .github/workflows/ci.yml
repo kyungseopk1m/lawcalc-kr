@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_call:
   push:
     branches:
       - main
@@ -9,7 +10,7 @@ on:
       - main
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -48,6 +49,9 @@ jobs:
 
       - name: Golden tests
         run: pnpm test:golden
+
+      - name: Build desktop frontend
+        run: pnpm --filter @lawcalc-kr/desktop build
 
       - name: Check hardcoded version literals
         run: pnpm check:hardcoded-version

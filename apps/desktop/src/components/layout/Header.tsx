@@ -20,7 +20,7 @@ export function Header({ onCheckUpdate }: { onCheckUpdate: () => void }) {
               <h1 className="text-base font-semibold tracking-normal text-foreground">
                 LawCalc Korea
               </h1>
-              <p className="text-sm text-muted-foreground">법률 계산 워크벤치</p>
+              <p className="text-sm text-muted-foreground">법률 계산 도구</p>
             </div>
           </div>
           <div className="flex items-center gap-2">

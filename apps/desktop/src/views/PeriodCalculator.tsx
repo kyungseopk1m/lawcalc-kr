@@ -9,12 +9,13 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   STANDARD_DISCLAIMER,
   computeDateSpan,
   computePeriod,
+  validatePeriodInput,
   createHolidayDeps,
   findHoliday,
   holidaysVersionTag,
@@ -35,7 +36,7 @@ import { ResultFreshnessNotice } from "../components/result/ResultFreshnessNotic
 import { useFormShortcuts } from "../hooks/use-form-shortcuts";
 import { useResultFingerprint } from "../hooks/use-result-fingerprint";
 import { useCaseSlot } from "../lib/case-file";
-import { parseWonText } from "../lib/format-won";
+import { parseWonText, wonInputError } from "../lib/format-won";
 import {
   ipc,
   type ExtraHolidayInput,
@@ -45,7 +46,11 @@ import {
   type PeriodMode,
   type PeriodTabInput,
 } from "../lib/ipc";
-import { createLcalcDirtySnapshot, useLcalcDirtyTracker } from "../lib/lcalc-dirty-state";
+import {
+  createLcalcDirtySnapshot,
+  useCaseBaseline,
+  useLcalcDirtyTracker,
+} from "../lib/lcalc-dirty-state";
 import { CURRENT_LCALC_SCHEMA_VERSION, migrateLcalcFile } from "../lib/lcalc-migrations";
 import { parseLoadedPeriodLcalcInput, validateLcalcEnvelope } from "../lib/lcalc-validation";
 import { todayIso } from "../lib/today";
@@ -145,13 +150,15 @@ const UNIT_OPTIONS: ReadonlyArray<{ value: PeriodUnit; label: string }> = [
   { value: "year", label: "년" },
 ];
 
+const DEFAULT_COUNT = "14";
+
 export function emptyPeriodForm(): PeriodFormState {
   const today = todayIso();
   return {
     mode: "expiry",
     from: today,
     unit: "day",
-    countText: "14",
+    countText: DEFAULT_COUNT,
     includeFirstDay: false,
     holidayExtension: true,
     pendingOn20080322: false,
@@ -170,8 +177,9 @@ export function buildPeriodTabInput(form: PeriodFormState): PeriodTabInput {
     period: {
       from: form.from,
       unit: form.unit,
-      // 수량은 원 단위 입력과 같은 정수 파서를 쓴다 (소수점 이하 절사, 비-숫자 제거).
-      count: Number(parseWonText(form.countText) || "0"),
+      count: wonInputError(form.countText)
+        ? Number.NaN
+        : Number(parseWonText(form.countText) || "0"),
       includeFirstDay: form.includeFirstDay,
       holidayExtension: form.holidayExtension,
       // 말일 연장을 끄면 계속 사건 토글은 의미가 없어 싣지 않는다.
@@ -267,6 +275,21 @@ export function formatPeriodForClipboard(
   return lines.join("\n");
 }
 
+// 로더는 두 모드를 모두 검증한다. 숨겨진 입력이 잘못됐을 때만 기본값을 저장하고
+// 화면의 편집 중인 값과 현재 계산에 쓰인 입력은 건드리지 않는다.
+function serializablePeriodInput(input: PeriodTabInput): PeriodTabInput {
+  try {
+    if (input.mode === "span") validatePeriodInput(input.period);
+    else computeDateSpan(input.span);
+    return input;
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    return input.mode === "span"
+      ? { ...input, period: { ...input.period, count: Number(DEFAULT_COUNT) } }
+      : { ...input, span: { ...input.span, to: input.span.from } };
+  }
+}
+
 export function buildPeriodLcalcFile(
   input: PeriodTabInput,
   result: LcalcPeriodResult,
@@ -275,7 +298,7 @@ export function buildPeriodLcalcFile(
   const payload: LcalcPeriodPayload = {
     appVersion: APP_VERSION,
     createdAt: new Date().toISOString(),
-    input,
+    input: serializablePeriodInput(input),
     result: { ...result, disclaimer: STANDARD_DISCLAIMER },
     disclaimer: STANDARD_DISCLAIMER,
   };
@@ -320,7 +343,7 @@ export function PeriodCalculator({ active = true }: { active?: boolean }) {
 
   const dirtySnapshot = useMemo(() => buildPeriodDirtySnapshot(form, note), [form, note]);
   const markPeriodClean = useLcalcDirtyTracker("period", dirtySnapshot);
-  const pristineSnapshotRef = useRef(dirtySnapshot);
+  const { pristine, resetForCase, resetManually } = useCaseBaseline(dirtySnapshot, markPeriodClean);
   const resultFingerprint = buildPeriodDirtySnapshot(form, "");
   const {
     value: result,
@@ -375,7 +398,8 @@ export function PeriodCalculator({ active = true }: { active?: boolean }) {
     } catch (e) {
       setToast({
         type: "error",
-        message: e instanceof Error ? e.message : "작업 중 알 수 없는 오류가 발생했습니다.",
+        message:
+          e instanceof Error ? e.message : "작업을 마치지 못했습니다. 잠시 후 다시 시도해 주세요.",
       });
     } finally {
       setLoadingAction(null);
@@ -425,12 +449,13 @@ export function PeriodCalculator({ active = true }: { active?: boolean }) {
 
   useCaseSlot("period", {
     collect: () => {
-      if (dirtySnapshot === pristineSnapshotRef.current) {
-        return { status: "pristine" };
+      if (pristine()) {
+        return { status: "pristine", markSaved: markPeriodClean };
       }
       try {
         return {
           status: "ok",
+          markSaved: markPeriodClean,
           file: buildPeriodLcalcFile(input, computePeriodOutcome(input), note),
         };
       } catch {
@@ -438,13 +463,12 @@ export function PeriodCalculator({ active = true }: { active?: boolean }) {
       }
     },
     apply: applyLoadedFile,
-    markSaved: () => markPeriodClean(),
-    reset: handleReset,
+    reset: () => resetForCase(handleReset),
   });
 
   const handleLoadLcalc = () =>
     runAction("load", async () => {
-      const file = await ipc.loadLcalc();
+      const file = await ipc.loadLcalc("period");
       if (!file) return "불러오기를 취소했습니다.";
 
       applyLoadedFile(file);
@@ -456,7 +480,7 @@ export function PeriodCalculator({ active = true }: { active?: boolean }) {
       void handleSaveLcalc();
     },
     onCalculate: handleCalculate,
-    onReset: handleReset,
+    onReset: () => resetManually(handleReset),
     enabled: active,
   });
 
@@ -599,7 +623,7 @@ export function PeriodCalculator({ active = true }: { active?: boolean }) {
             <Button onClick={handleCalculate} type="button">
               계산
             </Button>
-            <Button onClick={handleReset} variant="outline" type="button">
+            <Button onClick={() => resetManually(handleReset)} variant="outline" type="button">
               초기화
             </Button>
           </div>

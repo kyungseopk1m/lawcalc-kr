@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { createCloseGuard } from "./lib/close-guard";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
@@ -66,12 +66,13 @@ import {
   ipc,
   type LcalcCaseCalculationKey,
   type LcalcFile,
+  confirmLoad,
   type LcalcInterestPayload,
 } from "./lib/ipc";
 import { CURRENT_LCALC_SCHEMA_VERSION, migrateLcalcFile } from "./lib/lcalc-migrations";
 import {
   createLcalcDirtySnapshot,
-  useHasUnsavedLcalcChanges,
+  useCaseBaseline,
   useLcalcDirtyTracker,
 } from "./lib/lcalc-dirty-state";
 import {
@@ -85,7 +86,6 @@ import {
   buildCaseLcalcFile,
   caseMismatchNotice,
   collectCaseCalculations,
-  markCaseCalculationsSaved,
   useCaseSlot,
 } from "./lib/case-file";
 import { AppropriationCalculator } from "./views/AppropriationCalculator";
@@ -238,8 +238,9 @@ function validateInput(input: InterestInput, preset: LegalRatePresetOption, cust
       ? "시작일과 종료일을 올바른 날짜로 입력해 주세요."
       : input.endDate >= input.startDate
         ? ""
-        : "종료일은 시작일과 같거나 이후여야 합니다.",
-    customRate: preset === "custom" && customRate <= 0 ? "직접 입력 이율은 0보다 커야 합니다." : "",
+        : "종료일은 시작일보다 빠를 수 없습니다.",
+    customRate:
+      preset === "custom" && customRate <= 0 ? "이율은 0보다 큰 값으로 입력해 주세요." : "",
     segments: segmentError,
   };
 }
@@ -255,17 +256,17 @@ function validateSegments(startDate: string, endDate: string, segments: RateSegm
 
   // 아래 addDays 는 잘못된 날짜(예: 0099-01-02)에서 예외를 던져 화면 전체가 멈춘다.
   if (segments.some((segment) => !isValidIsoDate(segment.from) || !isValidIsoDate(segment.to))) {
-    return "이율 구간의 날짜를 올바른 날짜로 입력해 주세요.";
+    return "각 이율 구간의 시작일과 종료일을 확인해 주세요.";
   }
 
   const sorted = [...segments].sort((left, right) => left.from.localeCompare(right.from));
 
   if (sorted[0]?.from !== startDate) {
-    return "이율 구간은 계산 시작일과 같은 날짜에서 시작해야 합니다.";
+    return "첫 구간의 시작일을 계산 시작일에 맞춰 주세요.";
   }
 
   if (sorted[sorted.length - 1]?.to !== endDate) {
-    return "이율 구간은 계산 종료일까지 빠짐없이 덮어야 합니다.";
+    return "마지막 구간의 종료일을 계산 종료일에 맞춰 주세요.";
   }
 
   for (let index = 0; index < sorted.length; index += 1) {
@@ -275,7 +276,7 @@ function validateSegments(startDate: string, endDate: string, segments: RateSegm
     }
 
     if (segment.to < segment.from) {
-      return "이율 구간의 종료일은 시작일과 같거나 이후여야 합니다.";
+      return "이율 구간의 종료일은 시작일보다 빠를 수 없습니다.";
     }
 
     const previous = sorted[index - 1];
@@ -285,7 +286,7 @@ function validateSegments(startDate: string, endDate: string, segments: RateSegm
       }
 
       if (segment.from !== addDays(previous.to, 1)) {
-        return "이율 구간 사이에 비어 있는 날짜가 있습니다.";
+        return "이율이 빠진 날짜가 있습니다. 각 구간을 앞 구간의 종료일 다음 날부터 시작해 주세요.";
       }
     }
   }
@@ -448,44 +449,6 @@ export function App() {
     [customRate, endDate, note, options, preset, principal, segments, startDate],
   );
   const markInterestClean = useLcalcDirtyTracker("interest", dirtySnapshot);
-  const hasUnsavedLcalcChanges = useHasUnsavedLcalcChanges();
-  // 최신 값을 리스너에서 읽는다. 값이 바뀔 때마다 리스너를 다시 붙이면 그 사이에 닫기
-  // 이벤트가 오면 놓친다.
-  const hasUnsavedRef = useRef(hasUnsavedLcalcChanges);
-  hasUnsavedRef.current = hasUnsavedLcalcChanges;
-
-  /**
-   * 창을 닫을 때 미저장 경고.
-   *
-   * Tauri 는 네이티브 창 닫기를 `CloseRequested` 로 가로채므로 `beforeunload` 가 뜨지 않는다.
-   * 탭 이동은 패널을 `hidden` 으로만 숨겨 상태가 살아 있으므로 창 닫기만 해당한다.
-   * dev 서버(브라우저)에서는 Tauri API 가 없으므로 등록하지 않는다.
-   *
-   * 확인 창은 **웹뷰의 `window.confirm` 이 아니라 플러그인의 네이티브 다이얼로그**를 쓴다.
-   * wry 의 `WryWebViewUIDelegate` 는 파일 업로드 패널·미디어 권한·새 창만 구현하고
-   * `runJavaScriptConfirmPanel` 이 없어서, macOS WKWebView 에서 `window.confirm()` 은
-   * 아무것도 띄우지 않고 즉시 false 를 반환한다. 그러면 미저장 상태에서 항상 취소로 읽혀
-   * **창이 영영 닫히지 않는다.**
-   */
-  useEffect(() => {
-    if (!isTauri()) return;
-    const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
-      if (!hasUnsavedRef.current) return;
-      const proceed = await ask("저장하지 않은 계산 내용이 있습니다. 창을 닫으면 사라집니다.", {
-        title: "LawCalc Korea",
-        kind: "warning",
-        okLabel: "닫기",
-        cancelLabel: "취소",
-      });
-      if (!proceed) {
-        event.preventDefault();
-      }
-    });
-    return () => {
-      void unlisten.then((stop) => stop());
-    };
-  }, []);
-
   const input = useMemo<InterestInput>(
     () =>
       buildInterestInput({
@@ -526,7 +489,25 @@ export function App() {
   const [caseTitle, setCaseTitle] = useState("");
   const markCaseTitleClean = useLcalcDirtyTracker("case-title", caseTitle);
   const [caseToast, setCaseToast] = useState<ToastState | null>(null);
-  const interestPristineSnapshotRef = useRef(dirtySnapshot);
+  useEffect(() => {
+    if (!isTauri()) return;
+    const unlisten = getCurrentWindow().onCloseRequested(
+      createCloseGuard(() =>
+        setCaseToast({
+          type: "error",
+          message: "닫기 확인 창을 열 수 없습니다. 내용을 저장한 뒤 다시 닫아 주세요.",
+        }),
+      ),
+    );
+    return () => {
+      void unlisten.then((stop) => stop());
+    };
+  }, []);
+
+  const { pristine, resetForCase, resetManually } = useCaseBaseline(
+    dirtySnapshot,
+    markInterestClean,
+  );
 
   useEffect(() => {
     if (skipAutoCalculateRef.current) {
@@ -543,7 +524,9 @@ export function App() {
       setCalculationError("");
     } catch (error) {
       setCalculationError(
-        error instanceof Error ? error.message : "계산 중 알 수 없는 오류가 발생했습니다.",
+        error instanceof Error
+          ? error.message
+          : "계산을 마치지 못했습니다. 입력값을 확인한 뒤 다시 계산해 주세요.",
       );
     }
   }, [hasErrors, input]);
@@ -561,7 +544,9 @@ export function App() {
       }
     } catch (error) {
       setCalculationError(
-        error instanceof Error ? error.message : "계산 중 알 수 없는 오류가 발생했습니다.",
+        error instanceof Error
+          ? error.message
+          : "계산을 마치지 못했습니다. 입력값을 확인한 뒤 다시 계산해 주세요.",
       );
     }
   };
@@ -595,7 +580,10 @@ export function App() {
     } catch (error) {
       setToast({
         type: "error",
-        message: error instanceof Error ? error.message : "작업 중 알 수 없는 오류가 발생했습니다.",
+        message:
+          error instanceof Error
+            ? error.message
+            : "작업을 마치지 못했습니다. 잠시 후 다시 시도해 주세요.",
       });
     } finally {
       setLoadingAction(null);
@@ -659,7 +647,7 @@ export function App() {
 
   const handleLoadLcalc = () =>
     runAction("load", async () => {
-      const file = await ipc.loadLcalc();
+      const file = await ipc.loadLcalc("interest");
       if (!file) {
         return "불러오기를 취소했습니다.";
       }
@@ -671,17 +659,16 @@ export function App() {
 
   useCaseSlot("interest", {
     collect: () => {
-      if (dirtySnapshot === interestPristineSnapshotRef.current) {
-        return { status: "pristine" };
+      if (pristine()) {
+        return { status: "pristine", markSaved: markInterestClean };
       }
-      if (resultStale) {
+      if (hasErrors || resultStale) {
         return { status: "invalid" };
       }
-      return { status: "ok", file: buildLcalcFile(input, result) };
+      return { status: "ok", markSaved: markInterestClean, file: buildLcalcFile(input, result) };
     },
     apply: applyLoadedInterestFile,
-    markSaved: () => markInterestClean(),
-    reset: handleReset,
+    reset: () => resetForCase(handleReset),
   });
 
   const runCaseAction = async (action: ActionName, task: () => Promise<string | null | void>) => {
@@ -699,7 +686,10 @@ export function App() {
     } catch (error) {
       setCaseToast({
         type: "error",
-        message: error instanceof Error ? error.message : "작업 중 알 수 없는 오류가 발생했습니다.",
+        message:
+          error instanceof Error
+            ? error.message
+            : "작업을 마치지 못했습니다. 잠시 후 다시 시도해 주세요.",
       });
     } finally {
       setLoadingAction(null);
@@ -708,14 +698,14 @@ export function App() {
 
   const handleSaveCase = () =>
     runCaseAction("caseSave", async () => {
-      const { calculations, included, invalid, notices } = collectCaseCalculations();
+      const { calculations, included, invalid, notices, markSaved } = collectCaseCalculations();
       if (invalid.length > 0) {
         throw new Error(
           `${invalid.map((key) => CASE_CALCULATION_LABELS[key]).join(", ")} 탭의 입력 오류를 수정한 뒤 사건 파일을 저장해 주세요.`,
         );
       }
       if (included.length === 0) {
-        throw new Error("저장할 계산이 없습니다. 탭에서 값을 입력한 뒤 다시 시도해 주세요.");
+        throw new Error("저장할 계산이 없습니다. 먼저 계산 탭에 값을 입력해 주세요.");
       }
 
       const trimmedTitle = caseTitle.trim();
@@ -728,7 +718,7 @@ export function App() {
       if (!path) {
         return "저장을 취소했습니다.";
       }
-      markCaseCalculationsSaved(included);
+      markSaved();
       markCaseTitleClean();
       const labels = included.map((key) => CASE_CALCULATION_LABELS[key]).join(", ");
       return [`사건 파일을 저장했습니다 (${labels}): ${path}`, ...notices].join(" ");
@@ -736,13 +726,15 @@ export function App() {
 
   const handleLoadCase = () =>
     runCaseAction("caseLoad", async () => {
-      const file = await ipc.loadLcalc();
+      const file = await ipc.loadLcalc("auto");
       if (!file) {
         return "불러오기를 취소했습니다.";
       }
 
       const migratedFile = migrateLcalcFile(file);
       validateLcalcEnvelope(migratedFile);
+
+      if (!(await confirmLoad(migratedFile.kind, true))) return "불러오기를 취소했습니다.";
 
       if (migratedFile.kind !== "case") {
         // 단일 계산 파일도 사건 열기에서 해당 탭으로 바로 불러온다.
@@ -814,7 +806,7 @@ export function App() {
       void handleSaveLcalc();
     },
     onCalculate: () => handleCalculate(),
-    onReset: handleReset,
+    onReset: () => resetManually(handleReset),
     enabled: activeTab === "interest",
   });
 
@@ -1049,7 +1041,11 @@ export function App() {
                   >
                     계산
                   </Button>
-                  <Button type="button" variant="outline" onClick={handleReset}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => resetManually(handleReset)}
+                  >
                     초기화
                   </Button>
                 </div>
